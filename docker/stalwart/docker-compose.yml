@@ -1,21 +1,19 @@
 services:
   stalwart:
-    # Pin >= v0.16: CORS preflight over HTTP/2 was broken before.
-    image: stalwartlabs/stalwart:v0.16
-    container_name: mel-stalwart
+    image: stalwartlabs/stalwart:v1.2.4
     ports:
-      - '8080:8080' # HTTP: JMAP API + web-admin
-      - '1025:25' # SMTP in — used by seed.sh to inject test mail
-      - '1587:587'
+      - '127.0.0.1:${MEL_STALWART_HTTP_PORT:-8080}:8080'
+      - '127.0.0.1:${MEL_STALWART_SMTP_PORT:-1025}:25'
+      - '127.0.0.1:${MEL_STALWART_SUBMISSION_PORT:-1587}:587'
     environment:
       # Recovery mode is enabled by seed.sh for initial provisioning only.
       STALWART_RECOVERY_MODE: ${MEL_STALWART_RECOVERY:-0}
       STALWART_RECOVERY_ADMIN: admin:meladmin
       # Session/blob/eventsource URLs are built from this — without it the
       # server advertises https://localhost/... which nothing serves in dev.
-      STALWART_PUBLIC_URL: http://localhost:8080
+      STALWART_PUBLIC_URL: ${MEL_STALWART_PUBLIC_URL:-http://localhost:${MEL_STALWART_HTTP_PORT:-8080}}
     volumes:
-      - ./etc:/etc/stalwart
+      - ${MEL_STALWART_STATE_DIR:-.}/etc:/etc/stalwart
       - stalwart-data:/var/lib/stalwart
     restart: unless-stopped
 

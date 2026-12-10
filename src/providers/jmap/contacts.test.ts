@@ -9,9 +9,10 @@ import type { Invocation, JmapRequest } from './client/types/core'
  * A transport answering each call by its method name, so a test names what
  * the server says rather than counting positions in an array.
  */
-function serverAnswering(byName: Record<string, unknown | unknown[]>) {
+function serverAnswering(byName: Record<string, unknown | unknown[]>, downloadUrl?: string) {
   const sent: JmapRequest[] = []
   const taken: Record<string, number> = {}
+  const fetchRaw = vi.fn<(url: string) => Promise<Response>>()
   const transport = {
     request: (req: JmapRequest) => {
       sent.push(req)
@@ -27,9 +28,9 @@ function serverAnswering(byName: Record<string, unknown | unknown[]>) {
       })
       return Promise.resolve({ methodResponses: responses, sessionState: 's' })
     },
-    fetchRaw: vi.fn(),
+    fetchRaw,
   } as unknown as Transport
-  return { provider: createJmapContacts(transport, 'acc'), sent }
+  return { provider: createJmapContacts(transport, 'acc', downloadUrl), sent, fetchRaw }
 }
 
 const card = (over: Partial<Contact> = {}): Contact =>
@@ -55,6 +56,31 @@ const card = (over: Partial<Contact> = {}): Contact =>
   }) as unknown as Contact
 
 describe('the first sync of contacts', () => {
+  it('resolves a server-normalized photo blob using the account download URL', async () => {
+    const { provider, fetchRaw } = serverAnswering(
+      {
+        'ContactCard/get': {
+          state: 's1',
+          list: [
+            {
+              id: 'c1',
+              media: { m0: { kind: 'photo', blobId: 'photo/1', mediaType: 'image/jpeg' } },
+            },
+          ],
+        },
+      },
+      'https://mail.example.test/download/{accountId}/{blobId}/{name}?type={type}',
+    )
+    fetchRaw.mockResolvedValue(new Response(new Uint8Array([0xff, 0xd8, 0xff])))
+
+    expect((await provider.syncContacts(undefined)).created[0]?.photo).toBe(
+      'data:image/jpeg;base64,/9j/',
+    )
+    expect(fetchRaw).toHaveBeenCalledWith(
+      'https://mail.example.test/download/acc/photo%2F1/contact-photo?type=image%2Fjpeg',
+    )
+  })
+
   it('asks for everything and reports it as created', async () => {
     // Without a state there is nothing to diff against, so the whole list is
     // what "changed".

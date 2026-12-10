@@ -45,7 +45,16 @@ export interface JmapContactCard {
     string,
     { '@type'?: string; uri?: string | null; mediaType?: string | null }
   > | null
-  media?: Record<string, { '@type'?: string; kind?: string | null; uri?: string | null }> | null
+  media?: Record<
+    string,
+    {
+      '@type'?: string
+      kind?: string | null
+      uri?: string | null
+      blobId?: string | null
+      mediaType?: string | null
+    }
+  > | null
   anniversaries?: Record<
     string,
     {

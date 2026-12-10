@@ -82,6 +82,7 @@ export interface JmapEventNotification {
   /** "created" | "updated" | "destroyed". */
   type?: string
   calendarEventId?: string | null
+  event?: { title?: string; participants?: Record<string, JmapParticipant> } | null
   /** The event as it now stands (or its changes) — for RSVPs this carries the participants. */
   eventPatch?: Record<string, unknown> | null
 }
@@ -125,6 +126,14 @@ export function toNotification(n: JmapEventNotification): EventNotification {
         if (status && status in RSVP_KINDS) kind = RSVP_KINDS[status as keyof typeof RSVP_KINDS]
       }
     }
+    // Newer Stalwart sends a JSCalendar PatchObject. Only the sender's own
+    // changed participation status counts, not a status in the event snapshot.
+    for (const [id, participant] of Object.entries(n.event?.participants ?? {})) {
+      if (addressOf(participant?.calendarAddress).toLowerCase() !== email.toLowerCase()) continue
+      const key = id.replace(/~/g, '~0').replace(/\//g, '~1')
+      const status = patch[`participants/${key}/participationStatus`]
+      if (status === 'accepted' || status === 'declined' || status === 'tentative') kind = status
+    }
   }
   return {
     id: n.id,
@@ -133,7 +142,7 @@ export function toNotification(n: JmapEventNotification): EventNotification {
     by: (n.changedBy?.name ?? '').trim() || email,
     byEmail: email,
     eventId: n.calendarEventId ?? null,
-    title: typeof patch['title'] === 'string' ? patch['title'] : '',
+    title: typeof patch['title'] === 'string' ? patch['title'] : (n.event?.title ?? ''),
     comment: n.comment ?? '',
   }
 }
@@ -415,6 +424,7 @@ export function createJmapCalendars(transport: Transport, accountId: string): Ca
               'comment',
               'type',
               'calendarEventId',
+              'event',
               'eventPatch',
             ],
             map: toNotification,

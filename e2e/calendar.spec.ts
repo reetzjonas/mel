@@ -196,7 +196,11 @@ test('a small file from the device is embedded in the event and can be downloade
       async () => {
         const e = await serverEvent(title)
         const links = Object.values((e?.['links'] ?? {}) as Record<string, Record<string, string>>)
-        return links.map((l) => [l['rel'], l['title'], l['href']?.startsWith('data:text/plain')])
+        return links.map((l) => [
+          l['rel'],
+          l['title'],
+          Boolean(l['blobId'] || l['href']?.startsWith('data:text/plain')),
+        ])
       },
       { timeout: 15_000 },
     )
@@ -247,17 +251,17 @@ test('a file from Files is attached by reference and opens from the event', asyn
   await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
 
-  // A reference: a blob id and a URL, not the bytes.
+  // A reference: a blob id, optionally with a download URL on older servers.
   await expect
     .poll(
       async () => {
         const e = await serverEvent(title)
         const links = Object.values((e?.['links'] ?? {}) as Record<string, Record<string, string>>)
-        return links.map((l) => [l['title'], Boolean(l['blobId']), l['href']?.startsWith('http')])
+        return links.map((l) => [l['title'], Boolean(l['blobId'])])
       },
       { timeout: 15_000 },
     )
-    .toEqual([[name, true, true]])
+    .toEqual([[name, true]])
 
   await chip().first().click()
   const download = page.waitForEvent('download')

@@ -42,7 +42,9 @@ async function buildConnection(
     mail: capabilities.mail
       ? createJmapMail(transport, remoteAccountId, limits, resolved.uploadUrl, resolved.downloadUrl)
       : null,
-    contacts: capabilities.contacts ? createJmapContacts(transport, remoteAccountId) : null,
+    contacts: capabilities.contacts
+      ? createJmapContacts(transport, remoteAccountId, resolved.downloadUrl)
+      : null,
     calendars: capabilities.calendars ? createJmapCalendars(transport, remoteAccountId) : null,
     files: capabilities.files
       ? createJmapFiles(transport, remoteAccountId, resolved.uploadUrl, resolved.downloadUrl)

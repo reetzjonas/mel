@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Provisions the local Stalwart dev server end to end. Idempotent — safe to re-run.
 #
-# Stalwart v0.16 has no REST admin API anymore; everything is driven through its
+# Stalwart v1.2.4 is provisioned through its
 # JMAP management API (capability urn:stalwart:jmap, objects x:Bootstrap,
 # x:Http, x:Account, ...). Flow:
 #   1. fresh volume → server boots in bootstrap mode; STALWART_RECOVERY_ADMIN
@@ -16,16 +16,18 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-BASE=http://localhost:8080
+BASE=http://localhost:${MEL_STALWART_HTTP_PORT:-8080}
+SMTP_PORT=${MEL_STALWART_SMTP_PORT:-1025}
+STATE_DIR=${MEL_STALWART_STATE_DIR:-.}
 JMAP=$BASE/jmap/
-PASS_FILE=.admin-pass
+PASS_FILE=$STATE_DIR/.admin-pass
 BOOT_AUTH='admin:meladmin'
 ALICE_PASS='korrekt-pferd-batterie-alice'
 BOB_PASS='korrekt-pferd-batterie-bob'
 MGMT_USING='"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"]'
 
 # The container runs as uid 2000 and must be able to write config.json here.
-mkdir -p etc && chmod 777 etc
+mkdir -p "$STATE_DIR/etc" && chmod 777 "$STATE_DIR/etc"
 
 docker compose up -d
 
@@ -39,20 +41,37 @@ wait_http() {
 wait_http
 
 jmap() { # auth-user:pass json-methodCalls
-  curl -fsS -u "$1" "$JMAP" -H 'Content-Type: application/json' -d "{$MGMT_USING,\"methodCalls\":$2}"
+  curl -fsS -u "$1" "$JMAP" -H 'Content-Type: application/json' \
+    -d "{$MGMT_USING,\"methodCalls\":$2}" |
+    node -e '
+      const raw = require("node:fs").readFileSync(0, "utf8")
+      const calls = JSON.parse(process.argv[1])
+      const { methodResponses: responses } = JSON.parse(raw)
+      for (const [name, , id] of calls) {
+        const [method, result] = responses?.find(r => r[2] === id) ?? []
+        if (method !== name || ["notCreated", "notUpdated", "notDestroyed"].some(
+          key => Object.keys(result[key] ?? {}).length > 0
+        )) {
+          // Do not log full replies: bootstrap returns an administrator secret.
+          console.error(`${name} failed (${result?.type ?? method ?? "missing response"})`)
+          process.exit(1)
+        }
+      }
+      process.stdout.write(raw)
+    ' "$2"
 }
 
-if [ ! -f etc/config.json ]; then
+if [ ! -f "$STATE_DIR/etc/config.json" ]; then
   echo "Bootstrapping (unattended setup)..."
   RESP=$(jmap "$BOOT_AUTH" '[["x:Bootstrap/set",{"update":{"singleton":{
-    "serverHostname":"localhost","defaultDomain":"localhost",
+    "defaultHostname":"localhost","defaultDomain":"localhost",
     "dataStore":{"@type":"RocksDb","path":"/var/lib/stalwart"},
     "searchStore":{"@type":"Default"},
     "directory":{"@type":"Internal"},
     "generateDkimKeys":true,"requestTlsCertificate":false}}},"c0"]]')
   echo "$RESP" | grep -q '"updated"' || { echo "Bootstrap failed: $RESP"; exit 1; }
   echo "$RESP" | sed -E 's/.*"secret":"([^"]+)".*/\1/' > "$PASS_FILE"
-  echo "Permanent admin: admin@localhost / $(cat $PASS_FILE)"
+  echo "Permanent admin credentials saved to $PASS_FILE"
 
   echo "Restarting into normal mode..."
   docker compose restart stalwart > /dev/null
@@ -94,7 +113,7 @@ if [ ! -f etc/config.json ]; then
   # as mail silently never arriving. Off for dev.
   echo "Disabling SMTP throttles (dev)..."
   THROTTLE_IDS=$(jmap "$ADMIN_AUTH" '[["x:MtaInboundThrottle/query",{},"c0"]]' |
-    grep -oE '"ids":\[[^]]*\]' | grep -oE '"[a-z0-9]+"' | tr -d '"')
+    node -e 'console.log(JSON.parse(require("node:fs").readFileSync(0, "utf8")).methodResponses[0][1].ids.join(" "))')
   for tid in $THROTTLE_IDS; do
     jmap "$ADMIN_AUTH" "[[\"x:MtaInboundThrottle/set\",{\"update\":{\"$tid\":{\"enable\":false}}},\"c0\"]]" > /dev/null
   done
@@ -106,6 +125,19 @@ fi
 
 [ -f "$PASS_FILE" ] || { echo "Missing $PASS_FILE — wipe the volume (docker compose down -v; rm etc/config.json) and re-run"; exit 1; }
 ADMIN_AUTH="admin@localhost:$(cat $PASS_FILE)"
+
+# Register the public browser client used by dev and the built-image CI suite.
+OAUTH_CLIENTS=$(jmap "$ADMIN_AUTH" '[["x:OAuthClient/get",{"properties":["clientId"]},"c0"]]')
+if ! printf '%s' "$OAUTH_CLIENTS" | node -e '
+  const { methodResponses } = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+  process.exit(methodResponses[0][1].list.some(c => c.clientId === "mel-web") ? 0 : 1)
+'; then
+  jmap "$ADMIN_AUTH" '[["x:OAuthClient/set",{"create":{"mel":{
+    "clientId":"mel-web","description":"mel dev and CI",
+    "redirectUris":{"http://localhost:5173/oauth/callback":true,"http://localhost:8081/oauth/callback":true},
+    "grantTypes":{"authorizationCode":true,"refreshToken":true},
+    "scopes":{"mail":true,"contacts":true,"calendars":true,"files":true}}}},"c0"]]' > /dev/null
+fi
 
 account_exists() { # user:pass
   curl -fso /dev/null -u "$1" "$JMAP"session && return 0 || return 1
@@ -137,7 +169,7 @@ if ! jmap "$ADMIN_AUTH" '[["x:Account/query",{},"q"],["x:Account/get",{"#ids":{"
   RESP=$(jmap "$ADMIN_AUTH" "[[\"x:Account/set\",{\"create\":{
     \"c\":{\"@type\":\"User\",\"name\":\"carol\",\"domainId\":\"$DOMAIN_ID\",\"description\":\"Carol (dev, TOTP)\",
           \"credentials\":{\"0\":{\"@type\":\"Password\",\"secret\":\"$CAROL_PASS\",
-            \"otpAuth\":\"otpauth://totp/mel:carol@localhost?secret=$CAROL_TOTP&issuer=mel\"}}}}},\"c0\"]]")
+            \"otpUrl\":\"otpauth://totp/mel:carol@localhost?secret=$CAROL_TOTP&issuer=mel\"}}}}},\"c0\"]]")
   echo "$RESP" | grep -q '"created"' || { echo "Account creation failed: $RESP"; exit 1; }
 fi
 
@@ -185,7 +217,7 @@ TOTAL=$(curl -fsS -u "$ALICE_AUTH" "$JMAP" -H 'Content-Type: application/json' \
 send_mail() { # from to subject body [extra-headers]
   printf 'From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@seed.local>\r\n%b\r\n%b\r\n' \
     "$1" "$2" "$3" "$(date -R)" "$RANDOM$RANDOM" "${5:-}" "$4" |
-    curl -sS "smtp://localhost:1025/seed.mel.dev" --mail-from "$1" --mail-rcpt "$2" -T -
+    curl -sS "smtp://localhost:$SMTP_PORT/seed.mel.dev" --mail-from "$1" --mail-rcpt "$2" -T -
 }
 
 if [ "${TOTAL:-0}" -lt 4 ]; then
@@ -211,7 +243,7 @@ if [ "${TOTAL:-0}" -lt 4 ]; then
     printf -- '--melbound\r\nContent-Type: image/png; name="pixel.png"\r\nContent-Disposition: attachment; filename="pixel.png"\r\nContent-Transfer-Encoding: base64\r\n\r\n%s\r\n' "$PNG_B64"
     printf -- '--melbound\r\nContent-Type: text/csv; name="daten.csv"\r\nContent-Disposition: attachment; filename="daten.csv"\r\n\r\na,b\r\n1,2\r\n'
     printf -- '--melbound--\r\n'
-  } | curl -sS "smtp://localhost:1025/seed.mel.dev" --mail-from bob@localhost --mail-rcpt alice@localhost -T -
+  } | curl -sS "smtp://localhost:$SMTP_PORT/seed.mel.dev" --mail-from bob@localhost --mail-rcpt alice@localhost -T -
 else
   echo "Mailbox already seeded ($TOTAL mails)"
 fi
@@ -228,4 +260,4 @@ echo "  JMAP session:  $BASE/jmap/session  (autodiscovery: $BASE/.well-known/jma
 echo "  Accounts:      alice@localhost / $ALICE_PASS"
 echo "                 bob@localhost   / $BOB_PASS"
 echo "                 carol@localhost / $CAROL_PASS  (TOTP secret $CAROL_TOTP)"
-echo "  Web-Admin:     $BASE/admin  (admin@localhost / $(cat $PASS_FILE))"
+echo "  Web-Admin:     $BASE/admin  (admin@localhost; password in $PASS_FILE)"

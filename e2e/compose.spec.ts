@@ -419,8 +419,30 @@ test('a submission the server refuses is given up on, without a message per atte
   await login(page, ...ALICE)
   await expect(page.getByText('Willkommen bei mel')).toBeVisible({ timeout: 15_000 })
 
-  // Stalwart creates the message, then refuses the submission with
-  // noRecipients: nothing it will deliver to.
+  // Stalwart 1.2.4 accepts a syntactically valid external address and only
+  // rejects delivery later. Exercise the synchronous refusal separately:
+  // run the real draft creation but do not send the submission to the server.
+  await page.route('http://localhost:8080/jmap/**', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    type Call = [string, Record<string, unknown>, string]
+    const request = route.request().postDataJSON() as { methodCalls?: Call[] }
+    const submission = request?.methodCalls?.find(([name]) => name === 'EmailSubmission/set')
+    if (!submission) return route.continue()
+    const [name, args, callId] = submission
+    const response = await route.fetch({
+      postData: {
+        ...request,
+        methodCalls: request.methodCalls?.filter((call) => call !== submission),
+      },
+    })
+    const payload = (await response.json()) as { methodResponses: Call[] }
+    payload.methodResponses.push([
+      name,
+      { accountId: args['accountId'], notCreated: { sub: { type: 'noRecipients' } } },
+      callId,
+    ])
+    await route.fulfill({ response, json: payload })
+  })
   await page.getByRole('button', { name: 'New message' }).click()
   await page.getByPlaceholder('To', { exact: true }).fill('someone@example.invalid')
   await page.getByPlaceholder('Subject', { exact: true }).fill(subject)
