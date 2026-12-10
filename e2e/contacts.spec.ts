@@ -244,11 +244,13 @@ test('a birthday reaches the card and shows up in the calendar', async ({ page }
    * there, so it appears without anything having been written to a calendar.
    */
   await page.getByRole('link', { name: 'Calendar' }).first().click()
-  const entry = page.getByRole('button', { name: new RegExp(`Erika ${surname}`) })
-  await expect(entry.first()).toBeVisible()
+  const entry = page
+    .getByTestId('calendar-grid')
+    .getByRole('button', { name: `Erika ${surname} · Birthday`, exact: true })
+  await expect(entry).toBeVisible()
 
   // It has no event behind it, so it leads back to the card instead of an editor.
-  await entry.first().click()
+  await entry.click()
   await expect(page).toHaveURL(/\/contacts\//)
   await expect(page.getByRole('heading', { name: `Erika ${surname}` })).toBeVisible()
 
