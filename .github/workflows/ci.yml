@@ -3,34 +3,42 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ['v*']
     paths-ignore:
       - '**/*.md'
   pull_request:
     paths-ignore:
       - '**/*.md'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      image:
+        description: GHCR image by digest to test instead of building locally
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  packages: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
-env:
-  IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
   check:
     name: Lint, types and unit tests
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: node --test scripts/release-plan.test.mjs
       - run: npm run lint
       # build is also the typecheck: it runs vite build (which generates
       # routeTree.gen.ts) and only then tsc, and that order matters.
@@ -41,12 +49,13 @@ jobs:
 
   e2e:
     name: End-to-end against the built image
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -61,10 +70,19 @@ jobs:
       # build registers a service worker and serves through nginx, and neither
       # of those is exercised by `vite dev`.
       - name: Build image
+        if: inputs.image == ''
         run: docker build -t mel:ci .
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: inputs.image != ''
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Serve it
+        env:
+          TEST_IMAGE: ${{ inputs.image || 'mel:ci' }}
         run: |
-          docker run -d --name mel-ci -p 8081:8080 mel:ci
+          docker run -d --name mel-ci -p 8081:8080 "$TEST_IMAGE"
           timeout 60 sh -c 'until curl -sf http://localhost:8081/index.html >/dev/null; do sleep 1; done'
 
       - run: npx playwright install --with-deps chromium
@@ -79,7 +97,7 @@ jobs:
       # Both, and neither is optional: the report is the readable summary, and
       # test-results/ carries the traces it links to. Uploading only the report
       # leaves every "why did that fail" unanswerable.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-report
@@ -87,39 +105,3 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
-
-  publish:
-    name: Push to ghcr
-    needs: [check, e2e]
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ${{ env.IMAGE }}
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=sha,format=long
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          # The e2e job already built these layers; reuse them rather than
-          # compiling the bundle a second time.
-          cache-from: type=gha
-          cache-to: type=gha,mode=max

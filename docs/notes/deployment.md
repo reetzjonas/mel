@@ -35,12 +35,33 @@ back to Basic auth, and an account with TOTP gets a 402 there. Forward
 same prefix. A real deployment ran into this: nginx in front of Stalwart forwarded
 `/jmap` only.
 
-CI (`.github/workflows/ci.yml`): `check` (lint, build = typecheck, Vitest) and `e2e`
-run in parallel, `publish` depends on both and pushes to ghcr on `push` only. The e2e
-job tests **the image**, not the dev server — `playwright.config.ts` reads
-`MEL_E2E_BASE_URL` and skips its `webServer` when that is set. Only that way are the
-nginx delivery and the service worker registered in production covered at all.
+## Releases
 
-**GitHub CI**: what remains open is that no run has ever happened on GitHub itself —
-everything above is verified locally (image built, container tested, `kubectl
---dry-run` clean), but the first real workflow run is still pending.
+1. In GitHub, open **Actions → Release → Run workflow**, select `main`, and
+   leave `dry_run` on. The run summary shows the preceding release, the proposed
+   version, the change counts, and the exact commit.
+2. Choose `auto`, or explicitly select `patch`, `minor`, or `major`. Review the
+   plan before starting a run with `dry_run` off. A new dispatch uses the current
+   `main` commit; if `main` moved, preview the new commit first.
+
+The planner reads non-merge commit messages since the latest published GitHub
+Release, including the legacy `mel-v0.1.0` tag. The strongest change wins: `fix:`
+is patch, `feat:` is minor, and `!` or a `BREAKING CHANGE:` footer is major.
+Before `1.0.0` a breaking change is minor instead; use explicit `major` to ship
+`1.0.0`. Internal-only changes do not release in `auto`, an empty range never
+releases, and an override cannot lower the inferred bump. Breaking changes are
+listed first in the release notes. The GitHub tag, not the private npm
+manifest, is the source of truth for release versions.
+
+Ordinary CI checks and builds without publishing. For a release, the workflow
+pushes a uniquely named GHCR candidate, runs the same CI checks with Playwright
+against the candidate **by digest**, and then points the version tag and `latest`
+at that exact digest before creating the GitHub Release. Use the digest in the
+release notes for reproducible deployments. Candidate tags can be visible in
+GHCR and are not releases. The workflow token needs write access to the GHCR
+package. If publishing fails after promotion, **re-run failed jobs** on the
+same run to reuse the tested candidate; a different digest cannot overwrite
+an existing version tag.
+
+The old Release Please PR and manifest are no longer part of the process. Do
+not merge the outstanding generated release PR (#92) when switching workflows.
