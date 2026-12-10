@@ -54,7 +54,7 @@ sentence saying why.
 Two consequences worth keeping:
 
 **Saving from the text editor strips the marker** (`stripRuleMarker`). Without
-that, a hand-edited body would still carry the rules as they were *before* the
+that, a hand-edited body would still carry the rules as they were _before_ the
 edit: reopening would show the form's version and saving from the form would
 throw the hand-written changes away without a word. Losing the marker is much
 the cheaper half of that trade.
@@ -73,13 +73,13 @@ the server.
 
 ## Shape
 
-| Layer | Where |
-| --- | --- |
-| Domain objects (script, rule) | `src/domain/sieve.ts` |
-| Rule → Sieve, and back | `src/lib/sieveScript.ts` |
-| JMAP provider | `src/providers/jmap/sieve.ts` |
-| Writes | `src/services/sieve.ts` |
-| UI | `src/features/settings/SieveSetting.tsx` + `RuleWizard.tsx`, in the Mail tab |
+| Layer                         | Where                                                                        |
+| ----------------------------- | ---------------------------------------------------------------------------- |
+| Domain objects (script, rule) | `src/domain/sieve.ts`                                                        |
+| Rule → Sieve, and back        | `src/lib/sieveScript.ts`                                                     |
+| JMAP provider                 | `src/providers/jmap/sieve.ts`                                                |
+| Writes                        | `src/services/sieve.ts`                                                      |
+| UI                            | `src/features/settings/SieveSetting.tsx` + `RuleWizard.tsx`, in the Mail tab |
 
 Nothing is cached locally and there is no outbox action. The server is the only
 thing that can say whether a script parses, so an edit that has not reached it
@@ -91,6 +91,12 @@ re-read afterwards.
 uploaded as `application/sieve` first either way.
 
 ## What the server does that the spec does not say
+
+**Stalwart 1.2.4 reserves `managed` for server-generated rules.** It appears
+in `SieveScript/get`, but does not support ordinary edits. Mel shows its
+status without script actions. On Stalwart, enabling a vacation reply can
+activate `managed` instead of the active custom script. Turning the reply off
+does not reactivate the previous script; use Filter rules to do that explicitly.
 
 **The two error codes have different names in practice.** RFC 9661 registers
 `invalidSieve` and `sieveIsActive`; Stalwart answers `invalidScript` and
@@ -132,7 +138,7 @@ comes back as a refusal like any other.
   text with the "not written by the form" line, never in the form.
 - **The script editor.** A script the server rejects (the error has to name a
   line), the same script fixed, save and activate, reopen to prove the text
-  comes back from the *server* rather than from the editor's own state, the
+  comes back from the _server_ rather than from the editor's own state, the
   refusal to delete while active, then deactivate and delete.
 
 Its selectors are scoped to the filter rules `section`: the Mail tab also

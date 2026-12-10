@@ -274,34 +274,40 @@ export function SieveSetting({ accountId }: { accountId: string }) {
                         {t('sieve.active')}
                       </span>
                     )}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className="shrink-0 text-xs text-accent hover:underline"
-                      onClick={() =>
-                        void run(() =>
-                          setActiveScript(accountId, script.isActive ? null : script.id),
-                        )
-                      }
-                    >
-                      {script.isActive ? t('sieve.deactivate') : t('sieve.activate')}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className="shrink-0 text-xs text-ink-muted hover:text-ink hover:underline"
-                      onClick={() => void edit(script)}
-                    >
-                      {t('sieve.edit')}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className="shrink-0 text-xs text-ink-muted hover:text-danger hover:underline"
-                      onClick={() => remove(script)}
-                    >
-                      {t('sieve.delete')}
-                    </button>
+                    {script.name === 'managed' ? (
+                      <span className="shrink-0 text-xs text-ink-muted">{t('sieve.managed')}</span>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="shrink-0 text-xs text-accent hover:underline"
+                          onClick={() =>
+                            void run(() =>
+                              setActiveScript(accountId, script.isActive ? null : script.id),
+                            )
+                          }
+                        >
+                          {script.isActive ? t('sieve.deactivate') : t('sieve.activate')}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="shrink-0 text-xs text-ink-muted hover:text-ink hover:underline"
+                          onClick={() => void edit(script)}
+                        >
+                          {t('sieve.edit')}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="shrink-0 text-xs text-ink-muted hover:text-danger hover:underline"
+                          onClick={() => remove(script)}
+                        >
+                          {t('sieve.delete')}
+                        </button>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
