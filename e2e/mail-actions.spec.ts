@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test as base, type Page } from '@playwright/test'
 
 // Requires the seeded local Stalwart (npm run stalwart:seed).
 async function login(page: Page, user: string, pass: string) {
@@ -11,34 +11,80 @@ async function login(page: Page, user: string, pass: string) {
 const ALICE = ['alice@localhost', 'korrekt-pferd-batterie-alice'] as const
 const BOB = ['bob@localhost', 'korrekt-pferd-batterie-bob'] as const
 
-test('sender image permissions persist, stay scoped, and can be revoked in settings', async ({
-  page,
-}) => {
-  test.setTimeout(60_000)
-  // Keep the seeded messages intact on the server, but give their fetched
-  // bodies remote content so this exercises the real reading pane and CSP.
-  await page.route('**/jmap/**', async (route) => {
-    if (route.request().method() !== 'POST') {
-      await route.continue()
-      return
+// Reading marks messages as seen. Give the image tests their own messages in
+// the desired mailboxes so neither reading nor moving touches the seed mail.
+const test = base.extend<{
+  importImageMail: (mailbox: 'inbox' | 'junk', from: string) => Promise<string>
+}>({
+  importImageMail: async ({ request }, runTest) => {
+    const headers = { Authorization: `Basic ${btoa(ALICE.join(':'))}` }
+    const sessionResponse = await request.get('http://localhost:8080/jmap/session', { headers })
+    expect(sessionResponse.ok()).toBe(true)
+    const session = await sessionResponse.json()
+    const mailCap = 'urn:ietf:params:jmap:mail'
+    const accountId = session.primaryAccounts[mailCap]
+    const call = async (method: string, args: Record<string, unknown>) => {
+      const response = await request.post(session.apiUrl, {
+        headers,
+        data: {
+          using: ['urn:ietf:params:jmap:core', mailCap],
+          methodCalls: [[method, { accountId, ...args }, 'fixture']],
+        },
+      })
+      expect(response.ok()).toBe(true)
+      const { methodResponses } = await response.json()
+      expect(methodResponses[0][0]).toBe(method)
+      return methodResponses[0][1]
     }
-    const response = await route.fetch()
-    const json = await response.json()
-    for (const [method, data] of json.methodResponses ?? []) {
-      if (method !== 'Email/get') continue
-      for (const email of data.list ?? []) {
-        if (!email.bodyValues) continue
-        email.htmlBody = [{ partId: 'probe', type: 'text/html' }]
-        email.bodyValues = {
-          probe: {
-            value: '<p>Image permission test</p><img src="https://tracker.invalid/pixel.png">',
-            isTruncated: false,
-          },
-        }
+    const ids: string[] = []
+    try {
+      await runTest(async (role, from) => {
+        const { ids: [mailboxId] } = await call('Mailbox/query', { filter: { role } })
+        expect(mailboxId, `Missing ${role} mailbox`).toBeTruthy()
+        const tag = crypto.randomUUID()
+        const subject = `Image probe ${tag}`
+        const upload = await request.post(session.uploadUrl.replace('{accountId}', accountId), {
+          headers: { ...headers, 'Content-Type': 'message/rfc822' },
+          data: Buffer.from(
+            [
+              `From: ${from}`,
+              `To: ${ALICE[0]}`,
+              `Subject: ${subject}`,
+              `Message-ID: <${tag}@localhost>`,
+              'MIME-Version: 1.0',
+              'Content-Type: text/html; charset=UTF-8',
+              '',
+              '<p>Image permission test</p><img src="https://tracker.invalid/pixel.png">',
+              '',
+            ].join('\r\n'),
+          ),
+        })
+        expect(upload.ok()).toBe(true)
+        const { blobId } = await upload.json()
+        const imported = await call('Email/import', {
+          emails: { probe: { blobId, mailboxIds: { [mailboxId]: true }, keywords: {} } },
+        })
+        expect(imported.notCreated ?? {}).toEqual({})
+        ids.push(imported.created.probe.id)
+        return subject
+      })
+    } finally {
+      if (ids.length > 0) {
+        const removed = await call('Email/set', { destroy: ids })
+        expect(removed.destroyed).toEqual(expect.arrayContaining(ids))
       }
     }
-    await route.fulfill({ response, json })
-  })
+  },
+})
+
+test('sender image permissions persist, stay scoped, and can be revoked in settings', async ({
+  page,
+  importImageMail,
+}) => {
+  test.setTimeout(60_000)
+  const inboxSubject = await importImageMail('inbox', BOB[0])
+  const junkSubject = await importImageMail('junk', BOB[0])
+  const otherSender = await importImageMail('inbox', 'news@localhost')
   let hits = 0
   await page.route('https://tracker.invalid/**', async (route) => {
     hits++
@@ -66,7 +112,7 @@ test('sender image permissions persist, stay scoped, and can be revoked in setti
     exact: true,
   })
   const load = page.getByRole('button', { name: 'Load images', exact: true })
-  await open('HTML-Test')
+  await open(inboxSubject)
   await expect(always).toBeVisible()
   expect(hits).toBe(0)
   await always.click()
@@ -131,31 +177,30 @@ test('sender image permissions persist, stay scoped, and can be revoked in setti
 
   // An allowed sender still cannot load images in Junk. Only the one-time
   // action is available there; moving it back restores the sender permission.
-  await moveToJunk('HTML-Test')
-  await page.reload()
   await page.getByRole('link', { name: /^Junk Mail( \d+)?$/ }).click()
   const beforeJunk = hits
-  await open('HTML-Test')
+  await open(junkSubject)
   await expect(load).toBeVisible()
   await expect(always).toBeHidden()
   expect(hits).toBe(beforeJunk)
   await load.click()
   await expect.poll(() => hits).toBeGreaterThan(beforeJunk)
   await page.getByRole('article').getByRole('button', { name: 'Not spam', exact: true }).click()
+  await expect(page.getByText('Moved to inbox')).toBeVisible()
   await page.getByRole('link', { name: /^Inbox( \d+)?$/ }).click()
-
-  // Another message from Bob inherits the permission; the newsletter does not.
-  await open('Willkommen bei mel')
+  await open(junkSubject)
   await expect(load).toBeHidden()
-  await open('Newsletter-Test')
+
+  // The restored message from Bob inherits the permission; another sender does not.
+  await open(otherSender)
   await expect(load).toBeVisible()
   await load.click()
   await expect(load).toBeHidden()
-  await open('HTML-Test')
-  await open('Newsletter-Test')
+  await open(inboxSubject)
+  await open(otherSender)
   await expect(load).toBeVisible()
 
-  await open('HTML-Test')
+  await open(inboxSubject)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const settings = page.getByRole('dialog', { name: 'Settings' })
   await settings.getByRole('tab', { name: 'Mail', exact: true }).click()
@@ -531,52 +576,12 @@ test('opening a message offers a link to the sender’s contact, only once one e
   await expect(page.getByRole('link', { name: 'View contact' })).toHaveCount(0)
 })
 
-/** Files an inbox message into Junk over JMAP, returning its id. */
-async function moveToJunk(subject: string): Promise<string> {
-  const auth =
-    'Basic ' + Buffer.from('alice@localhost:korrekt-pferd-batterie-alice').toString('base64')
-  const call = async (methodCalls: unknown[]) => {
-    const res = await fetch('http://localhost:8080/jmap/', {
-      method: 'POST',
-      headers: { Authorization: auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail'],
-        methodCalls,
-      }),
-    })
-    return (await res.json()) as { methodResponses: Array<[string, Record<string, never>, string]> }
-  }
-  const boxes = (await call([['Mailbox/get', { accountId: 'c', ids: null }, 'c0']]))
-    .methodResponses[0]![1] as unknown as { list: Array<{ id: string; role: string | null }> }
-  const junk = boxes.list.find((b) => b.role === 'junk')!
-  const inbox = boxes.list.find((b) => b.role === 'inbox')!
-  const q = (
-    await call([
-      [
-        'Email/query',
-        {
-          accountId: 'c',
-          filter: { inMailbox: inbox.id, subject },
-          limit: 1,
-        },
-        'c0',
-      ],
-    ])
-  ).methodResponses[0]![1] as unknown as { ids: string[] }
-  const id = q.ids[0]!
-  await call([
-    ['Email/set', { accountId: 'c', update: { [id]: { mailboxIds: { [junk.id]: true } } } }, 'c0'],
-  ])
-  return id
-}
-
 test('junk blocks remote content regardless of the setting, and "not spam" restores it', async ({
   page,
+  importImageMail,
 }) => {
   test.setTimeout(60_000)
-  // Do not move whichever seeded message happens to be first: other mail
-  // checks name their fixture by subject and this test restores it only later.
-  await moveToJunk('HTML-Test')
+  const junkSubject = await importImageMail('junk', BOB[0])
 
   await login(page, ...ALICE)
   await expect(page.getByRole('link', { name: /^Inbox( \d+)?$/ })).toBeVisible({
@@ -590,7 +595,7 @@ test('junk blocks remote content regardless of the setting, and "not spam" resto
 
   await page.getByRole('link', { name: /^Junk Mail( \d+)?$/ }).click()
   const row = page.locator('[data-testid="virtuoso-item-list"] [role="button"]', {
-    hasText: 'HTML-Test',
+    hasText: junkSubject,
   })
   await expect(row).toBeVisible({ timeout: 15_000 })
   await row.click()
@@ -619,7 +624,7 @@ test('junk blocks remote content regardless of the setting, and "not spam" resto
   await moreActions.getByRole('menuitem', { name: 'Not spam' }).click()
   await expect(page.getByText('Moved to inbox')).toBeVisible()
 
-  // Back where it started, so the run leaves nothing behind.
+  // Cleared from Junk and now reachable in the Inbox.
   await page.getByRole('link', { name: /^Inbox( \d+)?$/ }).click()
   await expect(row).toBeVisible({ timeout: 15_000 })
   // Nothing to un-junk here, so the shortcut must not clutter the row.
