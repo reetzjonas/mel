@@ -36,7 +36,7 @@ const note = (over: Partial<Note> = {}): Note => ({
 })
 
 /** The tree a written note makes: Notes / <note> / note.md. */
-function tree(fileModified = '2026-01-01T00:00:00Z'): FileNode[] {
+function tree(fileModified = '2026-01-01T00:00:00Z', blobId = 'b1'): FileNode[] {
   return [
     node({ id: 'root', name: NOTES_FOLDER }),
     node({ id: 'd1', name: 'einkauf-1a2b', parentId: 'root' }),
@@ -45,7 +45,7 @@ function tree(fileModified = '2026-01-01T00:00:00Z'): FileNode[] {
       name: NOTE_FILE,
       parentId: 'd1',
       nodeType: 'file',
-      blobId: 'b1',
+      blobId,
       type: 'text/markdown',
       modified: fileModified,
     }),
@@ -98,6 +98,16 @@ describe('reading the notes folder', () => {
 
     const row = await db.notes.get([ACC, 'n1'])
     expect(openEnvelope(row!.payload).title).toBe('Einkauf, neu')
+  })
+
+  it('reads new content independently of the modification timestamp', async () => {
+    await readNotes(ACC, tree(), files)
+    contents = '---\nid: n1\ntitle: Einkauf\n---\n\n- [x] Milch'
+
+    await readNotes(ACC, tree(undefined, 'b2'), files)
+
+    const row = await db.notes.get([ACC, 'n1'])
+    expect(openEnvelope(row!.payload).body.trim()).toBe('- [x] Milch')
   })
 
   it('ignores a folder that has no note in it', async () => {

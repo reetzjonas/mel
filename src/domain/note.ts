@@ -26,6 +26,8 @@ export interface Note {
   folderId: string | null
   /** The id of `note.md` inside that folder; null until the file exists. */
   fileId: string | null
+  /** Blob last read from the note file; absent on legacy or local-only notes. */
+  fileBlobId?: string | null
   /** The folder's name, which is not the title — see notes-app.md. */
   folderName: string
   title: string

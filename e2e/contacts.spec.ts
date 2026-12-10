@@ -212,8 +212,23 @@ test('a contact photo is scaled, stored and shown', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Edit' }).click()
   await page.getByRole('button', { name: 'Remove' }).click()
+  const updated = page.waitForResponse(
+    (response) =>
+      /\/jmap\/?$/.test(response.url()) &&
+      response.request().postData()?.includes('ContactCard/set') === true,
+  )
   await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: `Erika ${surname}` })).toBeVisible()
+  const contactId = decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '')
+  expect(contactId).not.toBe('')
+  const result = await (await updated).json()
+  expect(result.methodResponses).toContainEqual([
+    'ContactCard/set',
+    expect.objectContaining({ updated: expect.objectContaining({ [contactId]: null }) }),
+    expect.any(String),
+  ])
   await page.reload()
+  await expect(page.getByRole('heading', { name: `Erika ${surname}` })).toBeVisible()
   await expect(page.getByRole('article').locator('img')).toHaveCount(0)
 
   // Clean up.

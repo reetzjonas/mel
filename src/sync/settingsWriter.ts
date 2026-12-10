@@ -58,13 +58,10 @@ function tryParse(text: string): Record<string, unknown> {
  *
  * No marker is written here for "this is now applied" — that bookkeeping
  * lives entirely in `sync/settings.ts`'s `reconcileSettings`, compared
- * against the local file-tree mirror rather than anything this write could
- * hand back. Neither `createFile` nor `writeFileContent` return the node's
- * `modified` (see `docs/notes/filenode.md`), and stamping a marker from the
- * client's own clock would risk a clock-skewed device shadowing a genuine
- * later change from another one. `flush()` already resyncs the account
- * after every outbox action, which is what brings the true server
- * `modified` into `db.files` for the next `reconcileSettings` to compare —
+ * against the local file-tree mirror. The upload ID can differ from the
+ * FileNode's final `blobId`. `flush()` resyncs the account after every
+ * successful outbox action and brings the stored blob ID into `db.files`
+ * for the next `reconcileSettings` to compare —
  * exactly the mechanism Notes' own read model already relies on.
  */
 export async function saveSettingsFile(
