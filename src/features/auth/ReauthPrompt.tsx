@@ -1,11 +1,21 @@
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { t } from '../../lib/i18n'
 import { TotpRequired } from '../../providers/jmap/client/auth'
-import { reauthenticate } from '../../services/accounts'
+import { oauthRedirectLogin } from '../../providers/jmap/client/oauthRedirect'
+import {
+  oauthAccountCredentials,
+  reauthenticate,
+  reauthenticateWithOAuth,
+} from '../../services/accounts'
 import { getSyncStatus, subscribeSyncStatus } from '../../sync/scheduler'
 import { DialogHeader } from '../../ui/DialogHeader'
 import { Icon } from '../../ui/Icon'
-import { inputClass, modalPanelClass, primaryButtonClass } from '../../ui/styles'
+import {
+  inputClass,
+  modalPanelClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from '../../ui/styles'
 import { useMobileViewport, useModal } from '../../ui/useModal'
 
 /*
@@ -63,6 +73,46 @@ function ReauthDialog({
   const [needsTotp, setNeedsTotp] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [oauth, setOAuth] = useState<Awaited<ReturnType<typeof oauthAccountCredentials>> | null>(
+    null,
+  )
+  const pendingOAuth = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    let active = true
+    void oauthAccountCredentials(accountId).then(
+      (settings) => {
+        if (active) setOAuth(settings)
+      },
+      () => {
+        if (active) setOAuth(null)
+      },
+    )
+    return () => {
+      active = false
+      pendingOAuth.current?.abort()
+    }
+  }, [accountId])
+
+  async function signInWithServer() {
+    if (!oauth) return
+    const controller = new AbortController()
+    pendingOAuth.current = controller
+    setBusy(true)
+    setError(null)
+    try {
+      const creds = await oauthRedirectLogin({ ...oauth, signal: controller.signal })
+      if (controller.signal.aborted) return
+      await reauthenticateWithOAuth(accountId, creds)
+      onClose()
+    } catch (err) {
+      if (!controller.signal.aborted)
+        setError(err instanceof Error ? err.message : t('login.failed'))
+    } finally {
+      pendingOAuth.current = null
+      if (!controller.signal.aborted) setBusy(false)
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -124,6 +174,16 @@ function ReauthDialog({
           <button type="submit" disabled={busy} className={`w-full ${primaryButtonClass}`}>
             {busy ? t('login.connecting') : t('reauth.submit')}
           </button>
+          {oauth && (
+            <button
+              type="button"
+              disabled={busy}
+              className={`w-full ${secondaryButtonClass}`}
+              onClick={() => void signInWithServer()}
+            >
+              {t('login.oauth')}
+            </button>
+          )}
         </form>
       </div>
     </div>

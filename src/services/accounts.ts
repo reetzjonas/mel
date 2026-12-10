@@ -1,8 +1,9 @@
 import type { Account, Credentials } from '../domain/account'
 import { clearAppBadge } from '../lib/appBadge'
+import { t } from '../lib/i18n'
 import { classifyConnectionError, type ConnectionError } from '../lib/netError'
 import { TotpRequired, tokenLogin } from '../providers/jmap/client/auth'
-import { fetchSession, sessionUrlFor } from '../providers/jmap/client/session'
+import { fetchSession, primaryMailAccount, sessionUrlFor } from '../providers/jmap/client/session'
 import { JmapError } from '../providers/jmap/client/transport'
 import { providerFor } from '../providers/registry'
 import { db } from '../storage/db'
@@ -119,8 +120,31 @@ export async function reauthenticate(
     credentials.method === 'bearer'
       ? { method: 'bearer', secret }
       : await preferTokens(account.sessionUrl, { method: 'basic', username, secret }, totp)
-  // Checked before it replaces what is stored: a typo must not make things worse.
-  await fetchSession(account.sessionUrl, next)
+  await replaceAccountCredentials(account, next)
+}
+
+export async function oauthAccountCredentials(accountId: string) {
+  const { account, credentials } = await storedAccount(accountId)
+  return {
+    sessionUrl: account.sessionUrl,
+    username: credentials.username ?? account.label,
+    clientId:
+      credentials.method === 'oauth' && credentials.clientId !== 'mel'
+        ? credentials.clientId
+        : undefined,
+  }
+}
+
+export async function reauthenticateWithOAuth(accountId: string, next: Credentials): Promise<void> {
+  const { account } = await storedAccount(accountId)
+  await replaceAccountCredentials(account, next)
+}
+
+async function replaceAccountCredentials(account: Account, next: Credentials): Promise<void> {
+  const resolved = await fetchSession(account.sessionUrl, next)
+  if (primaryMailAccount(resolved.session) !== account.remoteAccountId)
+    throw new JmapError(t('login.oauthWrongAccount'), 'auth')
+  const accountId = account.id
   await storeCredentials(accountId, next)
   await stopScheduler(accountId)
   dropConnection(accountId)
