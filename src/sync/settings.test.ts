@@ -49,7 +49,7 @@ async function putFileRow(n: FileNode) {
 }
 
 /** Account/.mel/settings.json, populated into the local file-tree mirror. */
-async function putSettingsTree(fileModified = '2026-01-01T00:00:00Z') {
+async function putSettingsTree(blobId = 'blob-1') {
   await putFileRow(node({ id: 'root', name: MEL_FOLDER }))
   await putFileRow(
     node({
@@ -57,7 +57,7 @@ async function putSettingsTree(fileModified = '2026-01-01T00:00:00Z') {
       name: SETTINGS_FILE,
       parentId: 'root',
       nodeType: 'file',
-      modified: fileModified,
+      blobId,
     }),
   )
 }
@@ -121,22 +121,25 @@ describe('a settings.json the account has not applied before', () => {
 
 describe('a settings.json already applied', () => {
   it('does not re-read it', async () => {
-    await putSettingsTree('2026-01-01T00:00:00Z')
-    await putState(ACC, 'Settings', '2026-01-01T00:00:00Z')
+    await putSettingsTree()
+    await putState(ACC, 'Settings', 'blob-1')
 
     await reconcileSettings(ACC, files)
 
     expect(read).toEqual([])
   })
 
-  it('reads it again once the file moves on', async () => {
-    await putSettingsTree('2026-02-01T00:00:00Z')
-    await putState(ACC, 'Settings', '2026-01-01T00:00:00Z')
+  it('applies new content even when the file modification timestamp stays the same', async () => {
+    await putSettingsTree()
+    await reconcileSettings(ACC, files)
+    await putSettingsTree('blob-2')
+    content = '{"version":1,"theme":"light"}'
 
     await reconcileSettings(ACC, files)
 
-    expect(read).toEqual(['f1'])
-    expect(await getState(ACC, 'Settings')).toBe('2026-02-01T00:00:00Z')
+    expect(read).toEqual(['f1', 'f1'])
+    expect(localStorage.getItem('mel:theme')).toBe('light')
+    expect(await getState(ACC, 'Settings')).toBe('blob-2')
   })
 })
 
@@ -191,10 +194,7 @@ describe('a field with a push of its own already queued', () => {
     await putSettingsTree()
     content = '{"version":1,"theme":"dark"}'
     await queueThemeSave('pending')
-    await db.outbox
-      .where('accountId')
-      .equals(ACC)
-      .modify({ status: 'failed' })
+    await db.outbox.where('accountId').equals(ACC).modify({ status: 'failed' })
     localStorage.setItem('mel:theme', 'light')
 
     await reconcileSettings(ACC, files)
@@ -209,7 +209,7 @@ describe('malformed content on the server', () => {
     content = 'not json {{{'
 
     await expect(reconcileSettings(ACC, files)).resolves.toBeUndefined()
-    expect(await getState(ACC, 'Settings')).toBe('2026-01-01T00:00:00Z')
+    expect(await getState(ACC, 'Settings')).toBe('blob-1')
   })
 
   it('treats valid JSON that is not an object the same way', async () => {
@@ -217,6 +217,6 @@ describe('malformed content on the server', () => {
     content = '[1,2,3]'
 
     await expect(reconcileSettings(ACC, files)).resolves.toBeUndefined()
-    expect(await getState(ACC, 'Settings')).toBe('2026-01-01T00:00:00Z')
+    expect(await getState(ACC, 'Settings')).toBe('blob-1')
   })
 })

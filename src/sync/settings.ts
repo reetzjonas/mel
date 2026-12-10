@@ -60,10 +60,9 @@ export async function reconcileSettings(accountId: string, files: FilesProvider)
     return
   }
 
-  const applied = await getState(accountId, COLLECTION)
-  // Lexicographic comparison is correct for ISO 8601 UTC timestamps at the
-  // same precision, which is what FileNode's `modified` always is.
-  if (applied !== undefined && settingsFile.modified <= applied) return
+  // Stalwart can replace the content without changing `modified`.
+  const { blobId } = settingsFile
+  if (!blobId || blobId === (await getState(accountId, COLLECTION))) return
 
   const blob = await files.readFile(settingsFile)
   // Not readable right now (offline mid-sync, a server hiccup) — not a
@@ -82,5 +81,5 @@ export async function reconcileSettings(accountId: string, files: FilesProvider)
    */
   for (const field of await pendingSyncFields(accountId)) delete parsed[field]
   applySettingsSilently(accountId, parsed)
-  await putState(accountId, COLLECTION, settingsFile.modified)
+  await putState(accountId, COLLECTION, blobId)
 }

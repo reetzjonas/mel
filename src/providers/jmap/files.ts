@@ -37,8 +37,16 @@ export function createJmapFiles(
   accountId: string,
   uploadUrl: string,
   downloadUrl: string,
+  capability?: unknown,
 ): FilesProvider {
   const batch = () => new Batch(transport, USING)
+  // The draft kept the same URN; -20 advertises the new node type names.
+  const modern =
+    typeof capability === 'object' &&
+    capability !== null &&
+    'supportedNodeTypes' in capability &&
+    Array.isArray(capability.supportedNodeTypes)
+  const mime = (type: string) => (modern ? { mediaType: type } : { type })
 
   async function upload(data: Blob | ArrayBuffer, type: string): Promise<string> {
     const url = uploadUrl.replace('{accountId}', encodeURIComponent(accountId))
@@ -92,7 +100,13 @@ export function createJmapFiles(
       const b = batch()
       const s = b.call<SetResponse<{ id: string }>>('FileNode/set', {
         accountId,
-        create: { d0: { name, parentId, nodeType: 'directory' } },
+        create: {
+          d0: {
+            name,
+            parentId,
+            ...(modern ? { '@type': 'Directory' } : { nodeType: 'directory' }),
+          },
+        },
       })
       await b.send()
       const created = s.result.created?.['d0']
@@ -109,9 +123,9 @@ export function createJmapFiles(
           f0: {
             name: file.name,
             parentId: file.parentId,
-            nodeType: 'file',
+            ...(modern ? { '@type': 'File' } : { nodeType: 'file' }),
             blobId,
-            type: file.type,
+            ...mime(file.type),
           },
         },
       })
@@ -126,7 +140,7 @@ export function createJmapFiles(
       const b = batch()
       const s = b.call<SetResponse<unknown>>('FileNode/set', {
         accountId,
-        update: { [id]: { blobId, type } },
+        update: { [id]: { blobId, ...mime(type) } },
       })
       await b.send()
       const err = s.result.notUpdated?.[id]

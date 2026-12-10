@@ -9,9 +9,11 @@ export interface JmapFileNode {
   parentId?: string | null
   role?: string | null
   nodeType?: string | null
+  '@type'?: string | null
   name?: string | null
   blobId?: string | null
   type?: string | null
+  mediaType?: string | null
   target?: string[] | null
   size?: number | null
   executable?: boolean | null
@@ -67,10 +69,10 @@ export function toFileNode(n: JmapFileNode): FileNode {
     id: n.id,
     parentId: n.parentId ?? null,
     role: toRole(n.role),
-    nodeType: toNodeType(n.nodeType),
+    nodeType: toNodeType(n['@type']?.toLowerCase() ?? n.nodeType),
     name: n.name ?? '',
     blobId: n.blobId ?? null,
-    type: n.type ?? null,
+    type: n.mediaType ?? n.type ?? null,
     size: typeof n.size === 'number' ? n.size : null,
     target: toTarget(n.target),
     executable: n.executable === true,
