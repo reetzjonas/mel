@@ -51,7 +51,7 @@ interface TokenAnswer {
   error?: string
 }
 
-function hold(refreshToken: string, answer: TokenAnswer): string {
+export function holdAccessToken(refreshToken: string, answer: TokenAnswer): string {
   const header = `Bearer ${answer.access_token}`
   held.set(refreshToken, { header, expiresAt: Date.now() + (answer.expires_in ?? 3600) * 1000 })
   return header
@@ -86,7 +86,7 @@ async function requestAccessToken(creds: Credentials): Promise<string> {
     creds.secret = answer.refresh_token
     rotated?.(previous, creds)
   }
-  return hold(creds.secret, answer)
+  return holdAccessToken(creds.secret, answer)
 }
 
 function renew(creds: Credentials): Promise<string> {
@@ -146,8 +146,12 @@ function b64url(bytes: Uint8Array): string {
     .replace(/=+$/, '')
 }
 
-async function pkce(): Promise<{ verifier: string; challenge: string }> {
-  const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)))
+export function randomOAuthValue(): string {
+  return b64url(crypto.getRandomValues(new Uint8Array(32)))
+}
+
+export async function pkce(): Promise<{ verifier: string; challenge: string }> {
+  const verifier = randomOAuthValue()
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
   return { verifier, challenge: b64url(new Uint8Array(digest)) }
 }
@@ -227,7 +231,7 @@ export async function tokenLogin(params: {
     return null
   }
   if (!answer.access_token || !answer.refresh_token) return null
-  hold(answer.refresh_token, answer)
+  holdAccessToken(answer.refresh_token, answer)
   return {
     method: 'oauth',
     username: params.username,

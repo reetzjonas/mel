@@ -91,11 +91,11 @@ test('a refused token asks to sign in again, and keeps the mail meanwhile', asyn
   await band.getByRole('button', { name: 'Sign in again' }).click()
   const dialog = page.getByRole('dialog', { name: 'Sign in again' })
   await dialog.getByLabel(/Password/).fill('not the password')
-  await dialog.getByRole('button', { name: 'Sign in' }).click()
+  await dialog.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(dialog.getByText('Sign-in failed')).toBeVisible()
 
   await dialog.getByLabel(/Password/).fill(PASSWORD)
-  await dialog.getByRole('button', { name: 'Sign in' }).click()
+  await dialog.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(dialog).toBeHidden()
   await expect(band).toBeHidden({ timeout: 15_000 })
 
