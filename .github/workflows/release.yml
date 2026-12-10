@@ -1,0 +1,190 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump (auto uses Conventional Commits)
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+      dry_run:
+        description: Show the plan without building or publishing
+        type: boolean
+        default: true
+
+concurrency:
+  group: mel-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      release: ${{ steps.plan.outputs.result }}
+    steps:
+      - name: Require main
+        run: test "$GITHUB_REF" = refs/heads/main
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        id: plan
+        env:
+          BUMP: ${{ inputs.bump }}
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url')
+            const { appendFileSync } = require('node:fs')
+            const { planFromGit } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/release-plan.mjs`).href)
+            const { data: latest } = await github.rest.repos.getLatestRelease(context.repo)
+            const plan = planFromGit({ baseTag: latest.tag_name, sha: context.sha, requested: process.env.BUMP })
+            const lines = plan.kind === 'skip'
+              ? [plan.reason]
+              : [
+                  `**${plan.baseTag} → ${plan.tag}** (${plan.bump}; inferred: ${plan.inferred})`,
+                  `${plan.counts.feat} feature(s), ${plan.counts.fix} fix(es), ${plan.counts.breaking} breaking change(s)`,
+                ]
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Release plan\n\n${lines.join('\n\n')}\n\nCommit: \`${context.sha}\`\n`)
+            return plan
+
+  candidate:
+    if: ${{ !inputs.dry_run && fromJSON(needs.plan.outputs.release).kind == 'release' }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      image: ${{ steps.reference.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ fromJSON(needs.plan.outputs.release).version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - id: reference
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "image=$IMAGE@$DIGEST" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: candidate
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      packages: read
+    with:
+      image: ${{ needs.candidate.outputs.image }}
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [plan, candidate, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      packages: write
+    env:
+      PLAN: ${{ needs.plan.outputs.release }}
+      VERSION: ${{ fromJSON(needs.plan.outputs.release).version }}
+      DIGEST: ${{ needs.candidate.outputs.digest }}
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        id: guard
+        with:
+          script: |
+            const { baseTag, tag, sha } = JSON.parse(process.env.PLAN)
+            if (sha !== context.sha) throw new Error('Release plan does not match the workflow commit.')
+            const { data: latest } = await github.rest.repos.getLatestRelease(context.repo)
+            if (latest.tag_name !== baseTag && latest.tag_name !== tag) {
+              throw new Error(`Release base changed from ${baseTag} to ${latest.tag_name}; start a fresh run.`)
+            }
+            const ref = await github.rest.git.getRef({ ...context.repo, ref: `tags/${tag}` })
+              .catch(error => { if (error.status !== 404) throw error; return null })
+            if (ref && (ref.data.object.type !== 'commit' || ref.data.object.sha !== sha)) {
+              throw new Error(`Git tag ${tag} already points elsewhere.`)
+            }
+            core.setOutput('published', String(latest.tag_name === tag))
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote the tested digest
+        shell: bash
+        env:
+          PUBLISHED: ${{ steps.guard.outputs.published }}
+        run: |
+          descriptor() {
+            docker buildx imagetools inspect --format '{{json .Manifest}}' "$1" | jq -er .digest
+          }
+          stable="$IMAGE:$VERSION"
+          if current=$(descriptor "$stable" 2> "$RUNNER_TEMP/registry-error"); then
+            if [[ "$current" != "$DIGEST" ]]; then
+              echo "::error::$stable already points to another digest."
+              exit 1
+            fi
+          else
+            # Only an absent tag is safe to create. Fail closed on every other registry error.
+            if [[ "$PUBLISHED" == true ]] || ! grep -Eq ': (not found|manifest unknown)(:.*)?$' "$RUNNER_TEMP/registry-error"; then
+              cat "$RUNNER_TEMP/registry-error" >&2
+              exit 1
+            fi
+            docker buildx imagetools create --prefer-index=false --tag "$stable" "$IMAGE@$DIGEST"
+          fi
+          [[ "$(descriptor "$stable")" == "$DIGEST" ]]
+          if [[ "$PUBLISHED" != true ]]; then
+            docker buildx imagetools create --prefer-index=false --tag "$IMAGE:latest" "$IMAGE@$DIGEST"
+            [[ "$(descriptor "$IMAGE:latest")" == "$DIGEST" ]]
+          fi
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        name: Publish GitHub release
+        if: steps.guard.outputs.published != 'true'
+        with:
+          script: |
+            const { baseTag, tag, sha, breaking } = JSON.parse(process.env.PLAN)
+            const release = { ...context.repo, tag_name: tag, target_commitish: sha }
+            const { data: notes } = await github.rest.repos.generateReleaseNotes({
+              ...release,
+              previous_tag_name: baseTag,
+            })
+            const image = `\`${process.env.IMAGE}@${process.env.DIGEST}\``
+            const migration = breaking.length
+              ? `## Breaking changes\n\n${breaking.map(entry => `- ${entry}`).join('\n')}\n\n`
+              : ''
+            await github.rest.repos.createRelease({
+              ...release,
+              name: tag,
+              body: `${migration}## Container image\n\n${image}\n\n${notes.body}`,
+              make_latest: 'true',
+            })

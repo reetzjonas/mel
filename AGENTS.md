@@ -256,7 +256,7 @@ Split by topic, since each is only relevant when working in that area:
   feature, ask the user whether everything is right before committing** (explicit
   instruction). They check in a real browser and regularly find what the tests do not.
 - Commit subjects follow **Conventional Commits** (`feat:`, `fix:`, `chore:`,
-  `refactor:`, `docs:`, `test:`, `ci:`, `perf:`) as of the release-please setup
-  (issue #55) — release-please's release PR (bump + `CHANGELOG.md`) is generated
-  from these, and only `feat`/`fix`/`perf` show up in the changelog. A breaking
-  change is a `!` after the type (`feat!:`) or a `BREAKING CHANGE:` footer.
+  `refactor:`, `docs:`, `test:`, `ci:`, `perf:`). The manual release workflow uses
+  `feat`, `fix`, and breaking changes to infer the version bump. A breaking
+  change is a `!` (`feat!:` or `feat(scope)!:`) or a `BREAKING CHANGE:` footer.
+  See `docs/notes/deployment.md` for the release procedure.
