@@ -394,6 +394,8 @@ const en = {
   'settings.notifications.denied': 'Blocked by the browser',
   'settings.vacation': 'Vacation response',
   'settings.vacation.enabled': 'Enabled',
+  'settings.vacation.filterHint':
+    'On Stalwart, enabling vacation can deactivate your custom mail filter. After turning vacation off, reactivate your filter manually.',
   'settings.vacation.subject': 'Subject',
   'settings.vacation.body': 'Message',
   'settings.vacation.save': 'Save',
@@ -495,6 +497,7 @@ const en = {
   'sieve.name': 'Name',
   'sieve.script': 'Sieve script',
   'sieve.active': 'Active',
+  'sieve.managed': 'Server-managed',
   'sieve.activate': 'Use this one',
   'sieve.deactivate': 'Switch filtering off',
   'sieve.edit': 'Edit',
@@ -1323,6 +1326,8 @@ const de: Partial<Record<MsgKey, string>> = {
   'settings.notifications.denied': 'Vom Browser blockiert',
   'settings.vacation': 'Abwesenheitsnotiz',
   'settings.vacation.enabled': 'Aktiviert',
+  'settings.vacation.filterHint':
+    'Stalwart kann beim Einschalten der Abwesenheitsantwort deinen eigenen Filter deaktivieren. Aktiviere ihn nach dem Ausschalten manuell erneut.',
   'settings.vacation.subject': 'Betreff',
   'settings.vacation.body': 'Nachricht',
   'settings.vacation.save': 'Speichern',
@@ -1425,6 +1430,7 @@ const de: Partial<Record<MsgKey, string>> = {
   'sieve.name': 'Name',
   'sieve.script': 'Sieve-Skript',
   'sieve.active': 'Aktiv',
+  'sieve.managed': 'Vom Server verwaltet',
   'sieve.activate': 'Diesen verwenden',
   'sieve.deactivate': 'Filterung ausschalten',
   'sieve.edit': 'Bearbeiten',

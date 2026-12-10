@@ -340,13 +340,14 @@ async function resetAccount(user: string, pass: string) {
         [CORE, SIEVE],
         [['SieveScript/get', { accountId: sieveAcc, ids: null }, 'c0']],
       )
-    ).methodResponses[0]![1] as { list: Array<{ id: string; isActive?: boolean }> }
-    if (scripts.list.length) {
+    ).methodResponses[0]![1] as { list: Array<{ id: string; name: string; isActive?: boolean }> }
+    const customScripts = scripts.list.filter((script) => script.name !== 'managed')
+    if (customScripts.length) {
       // Deactivate first: the active script cannot be destroyed, and worse, a
       // leftover one actually filters mail in the account every other spec
       // reads — a rule that files the seeded inbox elsewhere would look like
       // any number of unrelated failures.
-      if (scripts.list.some((s) => s.isActive))
+      if (customScripts.some((s) => s.isActive))
         await jmap(
           auth,
           [CORE, SIEVE],
@@ -358,12 +359,12 @@ async function resetAccount(user: string, pass: string) {
         [
           [
             'SieveScript/set',
-            { accountId: sieveAcc, destroy: scripts.list.map((s) => s.id) },
+            { accountId: sieveAcc, destroy: customScripts.map((s) => s.id) },
             'c0',
           ],
         ],
       )
-      removed.push(`${scripts.list.length} sieve script(s)`)
+      removed.push(`${customScripts.length} sieve script(s)`)
     }
   }
 
