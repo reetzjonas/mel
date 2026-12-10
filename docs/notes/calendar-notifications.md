@@ -35,6 +35,11 @@ sign-out with the rest) and shows them behind the bell in the calendar toolbar.
 
 ## Choices
 
+Stalwart 1.2.4 returns an `event` snapshot and a patch path such as
+`participants/<id>/participationStatus`. Mel matches the sender in the
+snapshot and reads their changed status from the patch, so an unrelated
+event update does not report a past acceptance again.
+
 - **Dismissal is server-first**, and the local row stays until the server
   agrees — a dismissal is shared, so pretending it worked offline would bring
   the notification back on the next sync.

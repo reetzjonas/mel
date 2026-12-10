@@ -328,7 +328,21 @@ test('a public key on a contact survives the server and comes back out', async (
 
   await page.getByRole('button', { name: 'Edit' }).click()
   await page.getByRole('button', { name: 'Remove key: PGP public key' }).click()
+  // Saving enqueues the update. A reload before the server acknowledges it
+  // can race the outbox and bring the old key back into the local mirror.
+  const updated = page.waitForResponse(
+    (response) =>
+      /\/jmap\/?$/.test(response.url()) &&
+      response.request().postData()?.includes('ContactCard/set') === true,
+  )
   await page.getByRole('button', { name: 'Save' }).click()
+  const result = await (await updated).json()
+  const contactId = new URL(page.url()).pathname.split('/').at(-1)!
+  expect(result.methodResponses).toContainEqual([
+    'ContactCard/set',
+    expect.objectContaining({ updated: expect.objectContaining({ [contactId]: null }) }),
+    expect.any(String),
+  ])
   await page.reload()
   await expect(page.getByText('PGP public key')).toHaveCount(0)
 

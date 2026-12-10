@@ -56,9 +56,9 @@ export async function saveAttachment(accountId: string, a: Attachment): Promise<
       return true
     }
     if (a.source === 'file' && a.blobId) {
-      const files = (await connectionFor(accountId)).files
-      if (!files) return false
-      saveBlob(await files.readBlob(a.blobId, a.contentType, a.name), a.name)
+      const { mail } = await connectionFor(accountId)
+      if (!mail) return false
+      saveBlob(await mail.downloadBlob(a.blobId, a.contentType, a.name), a.name)
       return true
     }
   } catch {

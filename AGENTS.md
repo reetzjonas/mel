@@ -174,7 +174,7 @@ working on that specific feature, not on every session:
 ## Dev workflow
 
 ```sh
-npm run stalwart:seed   # provisions Stalwart 0.16 in Docker from nothing (idempotent)
+npm run stalwart:seed   # provisions Stalwart 1.2.4 in Docker from nothing (idempotent)
 npm run dev             # localhost:5173
 npm test                # Vitest
 npm run test:e2e        # Playwright (expects a running, seeded Stalwart)

@@ -783,6 +783,19 @@ describe('event notifications', () => {
     expect(toNotification(n).kind).toBe('accepted')
   })
 
+  it('uses the sender’s changed status in a sparse RSVP patch, not another participant’s', () => {
+    const old = rsvp('needs-action')
+    const n = {
+      ...old,
+      event: { title: 'Planning', participants: old.eventPatch.participants },
+      eventPatch: { 'participants/p2/participationStatus': 'accepted' },
+    }
+    expect(toNotification(n)).toMatchObject({ kind: 'accepted', title: 'Planning' })
+    expect(
+      toNotification({ ...n, eventPatch: { 'participants/p1/participationStatus': 'accepted' } }),
+    ).toMatchObject({ kind: 'changed' })
+  })
+
   it('reads created as an invitation and destroyed as a cancellation', () => {
     expect(toNotification({ id: 'a', type: 'created' }).kind).toBe('invited')
     expect(toNotification({ id: 'a', type: 'destroyed' }).kind).toBe('cancelled')
@@ -799,7 +812,9 @@ describe('event notifications', () => {
     })
     const page = await provider.syncEventNotifications(undefined)
     const props = sent[0]![1]['properties'] as string[]
-    expect(props).toEqual(expect.arrayContaining(['calendarEventId', 'eventPatch', 'changedBy']))
+    expect(props).toEqual(
+      expect.arrayContaining(['calendarEventId', 'event', 'eventPatch', 'changedBy']),
+    )
     expect(page.created).toHaveLength(1)
     expect(page.newState).toBe('n-1')
   })

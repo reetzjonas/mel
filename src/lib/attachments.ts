@@ -17,8 +17,7 @@ import { toAlerts } from './alerts'
  *   gives it a new blob id, which leaves the link dead.
  * - **web** — a plain `http(s)` link another client attached.
  *
- * Stalwart drops a link that has a `blobId` but no `href`, so a file reference
- * cannot be sent as a blob id alone.
+ * Stalwart 0.16 requires `href` on write. 1.2.4 may return only a `blobId`.
  */
 
 /** Larger files are referenced from Files instead of being embedded. */
@@ -52,8 +51,8 @@ function nameFromHref(href: string): string {
 export function attachmentsOf(links: EventLinks | undefined): Attachment[] {
   const out: Attachment[] = []
   for (const [id, link] of Object.entries(links ?? {})) {
-    if (link['rel'] !== 'enclosure' || !isText(link['href'])) continue
-    const href = link['href']
+    if (link['rel'] !== 'enclosure') continue
+    const href = isText(link['href']) ? link['href'] : ''
     const blobId = isText(link['blobId']) ? link['blobId'] : null
     let source: AttachmentSource
     if (/^data:/i.test(href)) source = 'embedded'
@@ -63,7 +62,7 @@ export function attachmentsOf(links: EventLinks | undefined): Attachment[] {
     else continue
     out.push({
       id,
-      name: isText(link['title']) ? link['title'] : nameFromHref(href),
+      name: isText(link['title']) ? link['title'] : nameFromHref(href) || blobId || id,
       href,
       contentType: isText(link['contentType']) ? link['contentType'] : 'application/octet-stream',
       size: typeof link['size'] === 'number' ? link['size'] : null,
