@@ -8,6 +8,7 @@ import {
   NoServerFound,
   addAccount,
   reauthenticate,
+  reauthenticateWithOAuth,
   refreshCapabilities,
   removeAccount,
   resyncAccount,
@@ -42,6 +43,7 @@ let tokenLoginAnswer: (password: string, totp?: string) => Promise<Credentials |
   Promise.resolve(null)
 /** What the session check makes of credentials handed to it. */
 let sessionAccepts: (creds: Credentials) => boolean = () => true
+let authenticatedMailAccount = 'remote-alice'
 
 vi.mock('../providers/jmap/client/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../providers/jmap/client/auth')>()),
@@ -51,7 +53,9 @@ vi.mock('../providers/jmap/client/session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../providers/jmap/client/session')>()),
   fetchSession: (_url: string, c: Credentials) =>
     sessionAccepts(c)
-      ? Promise.resolve({})
+      ? Promise.resolve({
+          session: { primaryAccounts: { 'urn:ietf:params:jmap:mail': authenticatedMailAccount } },
+        })
       : Promise.reject(new JmapError('refused', 'auth', undefined, 401)),
 }))
 
@@ -167,6 +171,7 @@ beforeEach(() => {
   connectTo = (server) => Promise.resolve({ account: { id: 'x', label: server } as Account })
   tokenLoginAnswer = () => Promise.resolve(null)
   sessionAccepts = () => true
+  authenticatedMailAccount = 'remote-alice'
 })
 
 const tokens: Credentials = {
@@ -239,7 +244,12 @@ describe('adding an account', () => {
 describe('signing in with a token instead of a stored password', () => {
   beforeEach(clearAll)
 
-  const account = { id: MINE, label: 'alice', sessionUrl: 'https://example.test/jmap' }
+  const account = {
+    id: MINE,
+    label: 'alice',
+    sessionUrl: 'https://example.test/jmap',
+    remoteAccountId: 'remote-alice',
+  }
   const seedAccount = (credentials: Credentials) =>
     db.accounts.put({
       id: MINE,
@@ -312,6 +322,15 @@ describe('signing in with a token instead of a stored password', () => {
 
     await expect(reauthenticate(MINE, 'typo')).rejects.toMatchObject({ kind: 'auth' })
 
+    expect(await stored()).toEqual(expired)
+    expect(order).not.toContain('startScheduler')
+  })
+
+  it('does not replace credentials with an OAuth grant for a different account', async () => {
+    const expired = { ...tokens, secret: 'expired' }
+    await seedAccount(expired)
+    authenticatedMailAccount = 'remote-bob'
+    await expect(reauthenticateWithOAuth(MINE, tokens)).rejects.toMatchObject({ kind: 'auth' })
     expect(await stored()).toEqual(expired)
     expect(order).not.toContain('startScheduler')
   })

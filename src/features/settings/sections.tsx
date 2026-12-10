@@ -187,6 +187,7 @@ export function VacationSetting({ accountId }: { accountId: string }) {
         />
         {t('settings.vacation.enabled')}
       </label>
+      <p className="text-xs text-ink-subtle">{t('settings.vacation.filterHint')}</p>
       <input
         className={inputClass}
         placeholder={t('settings.vacation.subject')}

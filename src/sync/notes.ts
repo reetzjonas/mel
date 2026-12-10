@@ -4,7 +4,7 @@
  * FileNode carries no room for a note's own fields — a node has a name, a
  * size, a type and two timestamps — so the list cannot be drawn from the tree
  * alone. Every note's text is read once into `db.notes`, and read again only
- * when the file node's `modified` has moved. That is the same delta the file
+ * when the file node's blob or metadata changes. That is the same delta the file
  * tree already syncs, so nothing here asks the server anything the Files app
  * was not going to ask anyway.
  */
@@ -98,11 +98,14 @@ export async function readNotes(
   const seen = new Set<string>()
 
   for (const { folder, file } of found) {
-    // The file node's timestamp is the whole cache key: unchanged means the
-    // text cannot have changed either, whoever wrote it. The id is inside the
-    // file, so a note whose folder has not moved is matched without a read.
+    // Stalwart can replace the blob without bumping `modified`. Older cached
+    // notes have no blob marker and are read once to pick it up.
     const unchanged = [...known.values()].find(
-      (n) => n.folderId === folder.id && n.fileId === file.id && n.modified === file.modified,
+      (n) =>
+        n.folderId === folder.id &&
+        n.fileId === file.id &&
+        n.fileBlobId === file.blobId &&
+        n.modified === file.modified,
     )
     if (unchanged) {
       seen.add(unchanged.id)
@@ -127,7 +130,7 @@ export async function readNotes(
       modified: file.modified,
     })
     seen.add(note.id)
-    await db.notes.put(noteRow(accountId, note))
+    await db.notes.put(noteRow(accountId, { ...note, fileBlobId: file.blobId }))
   }
 
   /*

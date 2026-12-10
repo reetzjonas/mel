@@ -212,8 +212,23 @@ test('a contact photo is scaled, stored and shown', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Edit' }).click()
   await page.getByRole('button', { name: 'Remove' }).click()
+  const updated = page.waitForResponse(
+    (response) =>
+      /\/jmap\/?$/.test(response.url()) &&
+      response.request().postData()?.includes('ContactCard/set') === true,
+  )
   await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: `Erika ${surname}` })).toBeVisible()
+  const contactId = decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '')
+  expect(contactId).not.toBe('')
+  const result = await (await updated).json()
+  expect(result.methodResponses).toContainEqual([
+    'ContactCard/set',
+    expect.objectContaining({ updated: expect.objectContaining({ [contactId]: null }) }),
+    expect.any(String),
+  ])
   await page.reload()
+  await expect(page.getByRole('heading', { name: `Erika ${surname}` })).toBeVisible()
   await expect(page.getByRole('article').locator('img')).toHaveCount(0)
 
   // Clean up.
@@ -244,11 +259,13 @@ test('a birthday reaches the card and shows up in the calendar', async ({ page }
    * there, so it appears without anything having been written to a calendar.
    */
   await page.getByRole('link', { name: 'Calendar' }).first().click()
-  const entry = page.getByRole('button', { name: new RegExp(`Erika ${surname}`) })
-  await expect(entry.first()).toBeVisible()
+  const entry = page
+    .getByTestId('calendar-grid')
+    .getByRole('button', { name: `Erika ${surname} · Birthday`, exact: true })
+  await expect(entry).toBeVisible()
 
   // It has no event behind it, so it leads back to the card instead of an editor.
-  await entry.first().click()
+  await entry.click()
   await expect(page).toHaveURL(/\/contacts\//)
   await expect(page.getByRole('heading', { name: `Erika ${surname}` })).toBeVisible()
 
@@ -311,7 +328,21 @@ test('a public key on a contact survives the server and comes back out', async (
 
   await page.getByRole('button', { name: 'Edit' }).click()
   await page.getByRole('button', { name: 'Remove key: PGP public key' }).click()
+  // Saving enqueues the update. A reload before the server acknowledges it
+  // can race the outbox and bring the old key back into the local mirror.
+  const updated = page.waitForResponse(
+    (response) =>
+      /\/jmap\/?$/.test(response.url()) &&
+      response.request().postData()?.includes('ContactCard/set') === true,
+  )
   await page.getByRole('button', { name: 'Save' }).click()
+  const result = await (await updated).json()
+  const contactId = new URL(page.url()).pathname.split('/').at(-1)!
+  expect(result.methodResponses).toContainEqual([
+    'ContactCard/set',
+    expect.objectContaining({ updated: expect.objectContaining({ [contactId]: null }) }),
+    expect.any(String),
+  ])
   await page.reload()
   await expect(page.getByText('PGP public key')).toHaveCount(0)
 

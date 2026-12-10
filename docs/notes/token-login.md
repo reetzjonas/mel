@@ -7,7 +7,24 @@ keep a password in IndexedDB, not even an encrypted one. Other servers
 (Fastmail with an API token, anything without the endpoint) keep Basic or
 bearer auth exactly as before.
 
-## The flow
+## Browser OAuth on Stalwart 1.x
+
+Select **Sign in with the server**, enter the JMAP server URL and the public
+OAuth client ID, and continue in the new tab. Mel discovers the authorization
+and token endpoints on the server and uses Authorization Code with PKCE S256.
+The server handles passwords, TOTP and consent; mel stores the refresh token,
+not the password. The new tab returns to `/oauth/callback` on mel's origin.
+
+Register mel as a public client without a client secret on the server. Allow
+authorization code and refresh token grants and the mail, contacts, calendars
+and files scopes. Register the exact redirect URI, for example
+`https://mel.example.com/oauth/callback`. The fixture
+registers `mel-web` for its two local app origins. Stalwart's anonymous
+dynamic registration is for native redirect URIs, not deployed web callbacks.
+Keep Basic or API-token sign-in for servers without browser OAuth. Opening a
+new tab from an installed iOS PWA still needs device testing.
+
+## Legacy direct login on Stalwart 0.16
 
 Stalwart's own web admin signs in the same way, straight from the browser,
 with no backend and no registered client (checked against 0.16; CORS on both
@@ -83,9 +100,9 @@ a shared machine.
 
 ## Open ends
 
-- Signing out does not revoke the refresh token on the server: Stalwart
-  advertises no revocation endpoint (only introspection). The token stays
-  valid until it expires, or until it is revoked in Stalwart's admin.
+- Signing out only clears local credentials. Stalwart 1.2.4 advertises a
+  revocation endpoint, but mel does not call it. Revoke the grant on the
+  server if it must stop working before expiry.
 - How long Stalwart lets a refresh token live was not measured. When it runs
   out, the band above appears.
 - Basic auth against a TOTP account answers **402**. `fetchSession` turns it

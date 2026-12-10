@@ -15,6 +15,7 @@ const DOWNLOAD = 'https://example.test/download/{accountId}/{blobId}/{name}?acce
 function serverAnswering(
   byName: Record<string, unknown | unknown[]>,
   uploadBlobId = 'uploaded-blob',
+  capability?: unknown,
 ) {
   const sent: JmapRequest[] = []
   const taken: Record<string, number> = {}
@@ -43,8 +44,65 @@ function serverAnswering(
     },
     fetchRaw,
   } as unknown as Transport
-  return { provider: createJmapFiles(transport, 'acc', UPLOAD, DOWNLOAD), sent, fetchRaw }
+  return {
+    provider: createJmapFiles(transport, 'acc', UPLOAD, DOWNLOAD, capability),
+    sent,
+    fetchRaw,
+  }
 }
+
+it('round-trips the tagged FileNode format advertised by newer servers', async () => {
+  const { provider, sent } = serverAnswering(
+    {
+      'FileNode/get': {
+        state: 's1',
+        list: [
+          { id: 'd1', '@type': 'Directory', name: '.mel' },
+          { id: 'f1', '@type': 'File', name: 'settings.json', mediaType: 'application/json' },
+        ],
+      },
+      'FileNode/set': [
+        { created: { d0: { id: 'd1' } } },
+        { created: { f0: { id: 'f1' } } },
+        { updated: { f1: null } },
+      ],
+    },
+    'uploaded-blob',
+    { supportedNodeTypes: ['Directory', 'File'] },
+  )
+
+  await provider.createDirectory('.mel', null)
+  await provider.createFile({
+    name: 'settings.json',
+    parentId: 'd1',
+    data: new Blob(['{}']),
+    type: 'application/json',
+  })
+  expect(await provider.writeFileContent('f1', new Blob(['{}']), 'application/json')).toBeNull()
+  expect(sent.map((request) => request.methodCalls[0]?.[1])).toEqual([
+    { accountId: 'acc', create: { d0: { name: '.mel', parentId: null, '@type': 'Directory' } } },
+    {
+      accountId: 'acc',
+      create: {
+        f0: {
+          name: 'settings.json',
+          parentId: 'd1',
+          '@type': 'File',
+          blobId: 'uploaded-blob',
+          mediaType: 'application/json',
+        },
+      },
+    },
+    {
+      accountId: 'acc',
+      update: { f1: { blobId: 'uploaded-blob', mediaType: 'application/json' } },
+    },
+  ])
+  expect((await provider.syncNodes(undefined)).created).toMatchObject([
+    { id: 'd1', nodeType: 'directory' },
+    { id: 'f1', nodeType: 'file', type: 'application/json' },
+  ])
+})
 
 const node = (over: Partial<FileNode> = {}): FileNode => ({
   id: 'f1',

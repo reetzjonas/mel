@@ -130,7 +130,7 @@ Two requirements are easy to miss:
    - **Same origin**: serve mel and JMAP from one host and CORS never enters
      into it. Then the proxy in front has to route the mail server's paths —
      `/jmap`, `/.well-known/jmap`, and `/dav` if you use CalDAV — to the mail
-     server *before* they reach mel, because mel's SPA fallback answers any
+     server _before_ they reach mel, because mel's SPA fallback answers any
      unknown path with `index.html` and would otherwise shadow them:
 
      ```nginx
@@ -161,11 +161,11 @@ npm run dev             # app on http://localhost:5173
 
 Development accounts on the local Stalwart (`http://localhost:8080`):
 
-| Who      | Login                                                  |
-| -------- | ------------------------------------------------------ |
-| alice    | `alice@localhost` / `korrekt-pferd-batterie-alice`      |
-| bob      | `bob@localhost` / `korrekt-pferd-batterie-bob`          |
-| Admin UI | `admin@localhost` / see `docker/stalwart/.admin-pass`   |
+| Who      | Login                                                 |
+| -------- | ----------------------------------------------------- |
+| alice    | `alice@localhost` / `korrekt-pferd-batterie-alice`    |
+| bob      | `bob@localhost` / `korrekt-pferd-batterie-bob`        |
+| Admin UI | `admin@localhost` / see `docker/stalwart/.admin-pass` |
 
 Inject a test message:
 
@@ -200,7 +200,13 @@ rm -rf docker/stalwart/etc docker/stalwart/.admin-pass
 npm run stalwart:seed
 ```
 
-Stalwart ≥ 0.16 is provisioned entirely through its JMAP management API
+The dev and CI fixture is pinned to Stalwart 1.2.4. The reset above deletes the
+local test data. Do not start 1.x on a 0.16 data volume you want to keep; it
+requires migration. For a separate local fixture, set `COMPOSE_PROJECT_NAME`,
+`MEL_STALWART_STATE_DIR` (absolute directory), `MEL_STALWART_HTTP_PORT`,
+`MEL_STALWART_SMTP_PORT`, and `MEL_STALWART_SUBMISSION_PORT` to unused values.
+
+Stalwart is provisioned through its JMAP management API
 (capability `urn:stalwart:jmap`, objects `x:Bootstrap`, `x:Http`, `x:Account`,
 …) — `docker/stalwart/seed.sh` documents the details.
 

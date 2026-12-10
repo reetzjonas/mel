@@ -6,10 +6,42 @@ const PASSWORD = 'korrekt-pferd-batterie-alice'
 
 async function login(page: Page) {
   await page.goto('/mail')
-  await page.getByPlaceholder('you@example.com').fill('alice@localhost')
-  await page.getByRole('textbox', { name: 'Password' }).fill(PASSWORD)
-  await page.getByRole('button', { name: 'Connect' }).click()
+  await openServerLogin(page, 'alice@localhost', PASSWORD)
   await expect(page.getByText('Willkommen bei mel')).toBeVisible({ timeout: 15_000 })
+}
+
+async function openServerLogin(page: Page, user: string, password: string, secret?: string) {
+  await page.getByRole('button', { name: 'Sign in with the server', exact: true }).click()
+  await page.getByPlaceholder('mail.example.com').fill('http://localhost:8080')
+  await signInInPopup(page, 'Open server sign-in', user, password, secret)
+}
+
+async function signInInPopup(
+  page: Page,
+  button: string,
+  user: string,
+  password: string,
+  secret?: string,
+) {
+  const popupPromise = page.context().waitForEvent('page')
+  await page.getByRole('button', { name: button, exact: true }).click()
+  const popup = await popupPromise
+  await popup.locator('#username').fill(user)
+  await popup.locator('#password').fill(password)
+  await popup.locator('#submit-btn').click()
+  if (secret) {
+    const code = popup.locator('#otp')
+    await expect(code).toBeVisible()
+    await code.fill(totpCode(secret))
+  }
+  // Consent is skipped when the user has already approved the requested scopes.
+  const consent = popup.locator('#allow-btn')
+  const ready = await Promise.race([
+    consent.waitFor({ state: 'visible' }).then(() => true),
+    popup.waitForURL('**/oauth/callback**').then(() => false),
+    popup.waitForEvent('close').then(() => false),
+  ])
+  if (ready) await consent.click()
 }
 
 interface StoredCredentials {
@@ -71,7 +103,7 @@ test('stores a refresh token from Stalwart, never the password', async ({ page }
   await login(page)
   const { credentials, raw } = await storedCredentials(page)
   expect(credentials.method).toBe('oauth')
-  expect(credentials.secret).toMatch(/^sw1\./)
+  expect(credentials.secret).toBeTruthy()
   expect(credentials.tokenEndpoint).toBe('http://localhost:8080/auth/token')
   expect(raw).not.toContain(PASSWORD)
 })
@@ -91,17 +123,16 @@ test('a refused token asks to sign in again, and keeps the mail meanwhile', asyn
   await band.getByRole('button', { name: 'Sign in again' }).click()
   const dialog = page.getByRole('dialog', { name: 'Sign in again' })
   await dialog.getByLabel(/Password/).fill('not the password')
-  await dialog.getByRole('button', { name: 'Sign in' }).click()
+  await dialog.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(dialog.getByText('Sign-in failed')).toBeVisible()
 
-  await dialog.getByLabel(/Password/).fill(PASSWORD)
-  await dialog.getByRole('button', { name: 'Sign in' }).click()
+  await signInInPopup(page, 'Sign in with the server', 'alice@localhost', PASSWORD)
   await expect(dialog).toBeHidden()
   await expect(band).toBeHidden({ timeout: 15_000 })
 
   const { credentials } = await storedCredentials(page)
   expect(credentials.secret).not.toBe('sw1.revoked')
-  expect(credentials.secret).toMatch(/^sw1\./)
+  expect(credentials.method).toBe('oauth')
 })
 
 /** RFC 6238 code for a base32 secret, as an authenticator app would show it. */
@@ -120,16 +151,12 @@ function totpCode(secret: string, at = Date.now()): string {
 test('an account with TOTP is asked for its code, then signed in', async ({ page }) => {
   // carol is provisioned by seed.sh with this fixed secret.
   await page.goto('/mail')
-  await page.getByPlaceholder('you@example.com').fill('carol@localhost')
-  await page.getByRole('textbox', { name: 'Password' }).fill('korrekt-pferd-batterie-carol')
-  await page.getByRole('button', { name: 'Connect' }).click()
-
-  const code = page.getByRole('textbox', { name: 'Verification code' })
-  await expect(code).toBeVisible({ timeout: 15_000 })
-  await expect(code).toBeFocused()
-
-  await code.fill(totpCode('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'))
-  await page.getByRole('button', { name: 'Connect' }).click()
+  await openServerLogin(
+    page,
+    'carol@localhost',
+    'korrekt-pferd-batterie-carol',
+    'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+  )
   await expect(page.getByRole('link', { name: 'Inbox' })).toBeVisible({ timeout: 15_000 })
 
   const { credentials } = await storedCredentials(page)

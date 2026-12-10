@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import type { AuthMethod } from '../../domain/account'
-import { discoveryCandidates, srvCandidates } from '../../providers/jmap/client/session'
+import {
+  discoveryCandidates,
+  sessionUrlFor,
+  srvCandidates,
+} from '../../providers/jmap/client/session'
 import { t } from '../../lib/i18n'
 import { TotpRequired } from '../../providers/jmap/client/auth'
 import { addAccount, NoServerFound } from '../../services/accounts'
@@ -8,6 +12,7 @@ import { Icon } from '../../ui/Icon'
 import { Select } from '../../ui/Select'
 import { inputClass, primaryButtonClass, secondaryButtonClass } from '../../ui/styles'
 import { TotpField } from './ReauthPrompt'
+import { oauthRedirectLogin } from '../../providers/jmap/client/oauthRedirect'
 
 /** Just the host, so the error names servers rather than full well-known URLs. */
 function hostOf(url: string): string {
@@ -35,6 +40,8 @@ export function AddAccountForm({ onDone }: { onDone: (accountId: string) => void
   // Set once the server asked for a one-time code (TOTP) on top.
   const [needsTotp, setNeedsTotp] = useState(false)
   const [totp, setTotp] = useState('')
+  const [oauth, setOAuth] = useState(false)
+  const [clientId, setClientId] = useState('')
 
   const credentials = () => ({
     method,
@@ -69,7 +76,29 @@ export function AddAccountForm({ onDone }: { onDone: (accountId: string) => void
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
+    if (oauth) {
+      void connectWithOAuth()
+      return
+    }
     void connect(manualServer.trim() ? [manualServer.trim()] : discoveryCandidates(email))
+  }
+
+  async function connectWithOAuth() {
+    setBusy(true)
+    setError(null)
+    try {
+      const sessionUrl = sessionUrlFor(manualServer)
+      const creds = await oauthRedirectLogin({
+        sessionUrl,
+        username: email.trim() || undefined,
+        clientId: clientId.trim() || undefined,
+      })
+      onDone(await addAccount([sessionUrl], creds))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('login.failed'))
+    } finally {
+      setBusy(false)
+    }
   }
 
   /** Opt-in only: this is the one step that tells a third party our domain. */
@@ -119,31 +148,57 @@ export function AddAccountForm({ onDone }: { onDone: (accountId: string) => void
             }}
             placeholder="you@example.com"
             autoComplete="username"
-            required
+            required={!oauth}
           />
         </label>
 
-        <label className="block space-y-1.5">
-          <span className="text-xs font-medium text-ink-muted">
-            {method === 'basic' ? t('login.password') : t('login.apiToken')}
-          </span>
-          <input
-            className={inputClass}
-            type="password"
-            value={secret}
-            onChange={(e) => setSecret(e.target.value)}
-            autoComplete="current-password"
-            required
-          />
-        </label>
+        {!oauth && (
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-ink-muted">
+              {method === 'basic' ? t('login.password') : t('login.apiToken')}
+            </span>
+            <input
+              className={inputClass}
+              type="password"
+              value={secret}
+              onChange={(e) => setSecret(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+          </label>
+        )}
 
-        {needsTotp && <TotpField value={totp} onChange={setTotp} />}
+        {oauth && (
+          <>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-ink-muted">{t('login.server')}</span>
+              <input
+                className={inputClass}
+                value={manualServer}
+                onChange={(e) => setManualServer(e.target.value)}
+                placeholder={t('login.serverPlaceholder')}
+                required
+              />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-ink-muted">{t('login.oauthClientId')}</span>
+              <input
+                className={inputClass}
+                value={clientId}
+                onChange={(e) => setClientId(e.target.value)}
+                placeholder="mel-web"
+              />
+            </label>
+          </>
+        )}
+
+        {!oauth && needsTotp && <TotpField value={totp} onChange={setTotp} />}
 
         {error && (
           <p className="rounded-control bg-danger-wash px-3 py-2 text-sm text-danger">{error}</p>
         )}
 
-        {notFound && (
+        {notFound && !oauth && (
           <div className="space-y-3 rounded-control bg-surface-2 p-3">
             <p className="text-xs text-ink-muted">{t('login.notFoundHelp')}</p>
 
@@ -178,7 +233,18 @@ export function AddAccountForm({ onDone }: { onDone: (accountId: string) => void
         )}
 
         <button type="submit" disabled={busy} className={`w-full ${primaryButtonClass}`}>
-          {busy ? t('login.connecting') : t('login.connect')}
+          {busy ? t('login.connecting') : oauth ? t('login.oauthContinue') : t('login.connect')}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          className={`w-full ${secondaryButtonClass}`}
+          onClick={() => {
+            setOAuth(!oauth)
+            setError(null)
+          }}
+        >
+          {t(oauth ? 'login.usePassword' : 'login.oauth')}
         </button>
       </form>
     </div>
