@@ -15,6 +15,7 @@ import { createJmapFiles } from './files'
 import { createJmapSieve } from './sieve'
 import { createJmapMail } from './mail'
 import { createJmapQuota } from './quota'
+import { Cap } from './client/types/core'
 
 async function buildConnection(
   sessionUrl: string,
@@ -45,7 +46,13 @@ async function buildConnection(
     contacts: capabilities.contacts ? createJmapContacts(transport, remoteAccountId) : null,
     calendars: capabilities.calendars ? createJmapCalendars(transport, remoteAccountId) : null,
     files: capabilities.files
-      ? createJmapFiles(transport, remoteAccountId, resolved.uploadUrl, resolved.downloadUrl)
+      ? createJmapFiles(
+          transport,
+          remoteAccountId,
+          resolved.uploadUrl,
+          resolved.downloadUrl,
+          resolved.session.accounts[remoteAccountId]?.accountCapabilities[Cap.filenode],
+        )
       : null,
     sieve: capabilities.sieve
       ? createJmapSieve(transport, remoteAccountId, resolved.uploadUrl, resolved.downloadUrl)

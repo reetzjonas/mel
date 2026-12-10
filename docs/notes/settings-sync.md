@@ -7,12 +7,12 @@ already use. Panel widths, the web-push device id, the notifications
 throttle cursor and the per-sender remote-image allow list deliberately do
 not; see "What syncs, and what does not" below.
 
-| Layer | Where |
-| --- | --- |
-| Local aggregation | `src/services/settings.ts` |
-| Server write | `src/sync/settingsWriter.ts` |
-| Server read / reconcile | `src/sync/settings.ts` |
-| Outbox action | `settings.save` in `src/sync/outbox.ts` |
+| Layer                                | Where                                                        |
+| ------------------------------------ | ------------------------------------------------------------ |
+| Local aggregation                    | `src/services/settings.ts`                                   |
+| Server write                         | `src/sync/settingsWriter.ts`                                 |
+| Server read / reconcile              | `src/sync/settings.ts`                                       |
+| Outbox action                        | `settings.save` in `src/sync/outbox.ts`                      |
 | Files-browser hidden-file convention | `src/features/files/tree.ts` (`isHidden`), `FileBrowser.tsx` |
 
 ## Automatic, not opt-in
@@ -51,7 +51,7 @@ something into `.mel/` by hand.
 
 **Stays local**, deliberately:
 
-- **Panel widths** — px values tied to *this* screen; syncing them would
+- **Panel widths** — px values tied to _this_ screen; syncing them would
   fight a different monitor on the very next render.
 - **The web-push device id** — a device identity. Syncing it would mean two
   browsers fighting over one push subscription.
@@ -80,7 +80,7 @@ stack on top of each other:
   simply sees the fields it expects plus nothing new. A `version` number is
   carried from day one, so a future rename has somewhere to hang a migration
   function, even though nothing has needed one yet.
-- Of the keys this build *does* recognise, a push only overwrites the ones
+- Of the keys this build _does_ recognise, a push only overwrites the ones
   it was actually asked to write — every `OutboxAction`'s `settings.save`
   case carries `fields: SyncedField[]`, named at the exact UI call site that
   changed something (`['theme']` from the theme select, `['hiddenCalendars']`
@@ -88,7 +88,7 @@ stack on top of each other:
   survives from the server exactly as it was.
 
 That second rule is not a nicety — it is what stops two devices changing
-*different* settings from clobbering each other. The first design pushed a
+_different_ settings from clobbering each other. The first design pushed a
 full snapshot of everything `collectLocalSettings` could see on every
 change, and running mel's own e2e suite (which logs many browser contexts
 into one shared `alice@localhost` account, closer to two real devices
@@ -107,7 +107,7 @@ whichever setting changed second.
 
 ### What field-scoping does not fix: two writes racing the same file
 
-Scoping stops an *unrelated* field from being part of a push. It does not,
+Scoping stops an _unrelated_ field from being part of a push. It does not,
 and cannot, stop two pushes racing **the same field**, or racing the file
 as a whole — that needs a conditional write (an ETag, a version to compare
 against), and JMAP FileNode's `writeFileContent` takes no such thing. Two
@@ -124,14 +124,14 @@ second device — it explicitly logs a second browser context into the same
 account) was moved to its own Playwright project, run only after
 everything else finishes. Isolating `theme-editor.spec.ts` on its own too
 made it reliable, which places the cause correctly: not a bad value from
-one specific other spec, but *any* second writer racing this spec's own
+one specific other spec, but _any_ second writer racing this spec's own
 repeated pushes (three tests in one file, each changing theme tuning) —
 consistent with a same-file write race rather than a same-field one.
 
 This is accepted as a trade-off rather than fixed with a retry loop, for
 the same reason the conflict rule above is last-write-wins at all: settings
 sync is a convenience, not a document two people are collaborating on, and
-a lost field self-heals the next time *anything* touches it — the next
+a lost field self-heals the next time _anything_ touches it — the next
 local change, or the next full resync once the two writers stop racing.
 In real use this needs two actual devices changing settings within a
 couple of seconds of each other, which is rare. The e2e suite manufactures
@@ -180,7 +180,7 @@ module-load-time constant, and the language `<select>` is the only writer,
 always followed by `location.reload()`. Given there is no draft-loss
 protection anywhere in mel today (no `beforeunload` guard), auto-reloading
 from a background sync mid-compose would be a real regression. A remote
-language change instead writes `mel:lang` for the *next* reload and shows
+language change instead writes `mel:lang` for the _next_ reload and shows
 `useUi().showSnackbar` with a manual "Reload" action, rather than forcing
 one.
 
@@ -189,7 +189,7 @@ one.
 Not for the dedup — `hasPendingSettingsSave` already makes a second push
 enqueued while one is still pending a no-op, no timer needed for that part.
 The delay is there because `outbox.ts`'s `flush()` runs a **full** account
-resync after *every* successful action, settings included. A push
+resync after _every_ successful action, settings included. A push
 triggered from the calendar sidebar's visibility checkbox — an inline
 control, not a modal — landed that resync in the middle of whatever the
 person did next, re-rendering the event list out from under a click a
@@ -207,14 +207,14 @@ once the push was delayed instead of firing on the same tick.
 
 Three seconds is long enough that a quick sequence of clicks (this test's
 own hide-then-restore-then-open-then-delete) finishes well before the
-resync starts, and short enough that nobody doing that fixed a *setting*
+resync starts, and short enough that nobody doing that fixed a _setting_
 would call it slow. The Settings dialog's own controls pay the same delay
 for simplicity, though nothing behind a modal was ever at risk of this —
 only the inline calendar toggle actually needed it.
 
 ## The applied marker is the file tree, not a bespoke timestamp
 
-`reconcileSettings` compares `.mel/settings.json`'s FileNode `modified`
+`reconcileSettings` compares `.mel/settings.json`'s FileNode `blobId`
 against `db.syncState`'s existing per-collection cursor
 (`getState`/`putState` in `sync/engine.ts`, collection `'Settings'`) — the
 same mechanism every other synced collection already uses, rather than a
@@ -223,14 +223,11 @@ one-off `localStorage` marker. That is deliberate: `resyncAccount()`'s
 it means settings are forced to re-pull the same way mail, contacts and
 calendars are, with no extra case needed for it.
 
-`saveSettingsFile` itself writes no marker at all. Neither `createFile` nor
-`writeFileContent` on `FilesProvider` hand back the node's `modified` (see
-`filenode.md`), and stamping one from the client's own clock would risk a
-clock-skewed device shadowing a genuine later change from another one
-(device A's fast clock records a marker later than device B's honestly
-recent write, so device A never notices B's change). Instead, `flush()`
-already resyncs the account after every outbox action succeeds — that pass
-is what brings the true server `modified` into `db.files`, and
+Stalwart 1.2.4 can replace the content without changing `modified`, so
+the timestamp is not a content version. `saveSettingsFile` itself writes
+no marker: the upload ID is not necessarily the final FileNode `blobId`.
+Instead, `flush()` resyncs the account after every outbox action succeeds.
+That pass brings the stored blob ID into `db.files`, and
 `reconcileSettings` reads the marker from there. Re-applying our own recent
 write once, on that pass, is harmless (applying is idempotent and never
 triggers a push, per the section above) rather than the loop it would be if
@@ -254,7 +251,7 @@ up a value applied from outside it. `features/files/tree.test.ts` covers
 `e2e/settings-sync.spec.ts` covers the real thing end to end: a changed
 theme lands in `.mel/settings.json`, hidden from Files by default and
 revealed by the toggle, and — the scenario the issue is titled after — a
-second browser context logged into the *same* account (not a second
+second browser context logged into the _same_ account (not a second
 account, which is what every other cross-context spec here uses Bob for)
 picks the value up on its own first sync.
 
@@ -270,4 +267,4 @@ before anyone had to go looking for them. `settings-sync.spec.ts` and
 `theme-editor.spec.ts` now run in their own Playwright projects, after
 everything else, for the reason given above — not because their own
 assertions are wrong, but because they are, by design, the two specs most
-likely to be *racing* something else's settings push when they run.
+likely to be _racing_ something else's settings push when they run.

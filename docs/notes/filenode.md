@@ -7,18 +7,20 @@ a **draft** (`draft-ietf-jmap-filenode`, -14 at the time of writing) that few
 servers implement — so the tab only exists when the account advertises the
 capability, and `connection.files` is null otherwise.
 
-The dev Stalwart (0.16) implements it, and its `accountCapabilities` entry
-matches -14 field for field.
+Stalwart 0.16 implements draft -14. Stalwart 1.2.4 uses the tagged shape
+(`@type: "File" | "Directory" | "SymLink"`, `mediaType`) and advertises
+`supportedNodeTypes` under the same capability URI. Mel uses that field to
+choose the write format and reads either shape.
 
 ## Shape
 
-| Layer | Where |
-| --- | --- |
-| Domain object | `src/domain/file.ts` |
-| JMAP provider | `src/providers/jmap/files.ts`, `mappers/files.ts` |
-| Local mirror | `db.files`, synced in `sync/engine.ts` like any other collection |
-| Writes | `src/services/files.ts` |
-| UI | `src/features/files/`, routes `files.tsx` / `files.index.tsx` / `files.$folderId.tsx` |
+| Layer         | Where                                                                                 |
+| ------------- | ------------------------------------------------------------------------------------- |
+| Domain object | `src/domain/file.ts`                                                                  |
+| JMAP provider | `src/providers/jmap/files.ts`, `mappers/files.ts`                                     |
+| Local mirror  | `db.files`, synced in `sync/engine.ts` like any other collection                      |
+| Writes        | `src/services/files.ts`                                                               |
+| UI            | `src/features/files/`, routes `files.tsx` / `files.index.tsx` / `files.$folderId.tsx` |
 
 Node metadata syncs into IndexedDB, so browsing works offline and delta sync
 comes from the shared `syncCollection`. File **contents** do not: they stay on
@@ -49,7 +51,7 @@ header along with it.
 
 The row icon doubles as the checkbox, exactly as the avatar does in the mail
 list, and a selection swaps the toolbar for a selection one carrying Move and
-Delete. That swap is also what made deleting *findable*: the per-row buttons
+Delete. That swap is also what made deleting _findable_: the per-row buttons
 were hover-only at first and the first person to use the app reported deleting
 as missing outright. They are still there, but below `lg` — where there is no
 hover — they are simply always visible.
@@ -92,7 +94,7 @@ Moving works three ways, and they share `moveTargets` in `tree.ts` so they
 cannot disagree: the Move dialog, dragging a row onto a folder row, and
 dragging onto a **breadcrumb** crumb. The last one is not decoration — the
 listing only shows a folder's children, so without it there is no way to aim
-at a folder *above* the one being viewed. A folder may never be dropped into
+at a folder _above_ the one being viewed. A folder may never be dropped into
 itself or its own descendants; the server would be left holding a cycle with
 no path to the root.
 
@@ -209,7 +211,7 @@ difference between a script and a text file. Stalwart takes it in a
 `FileNode/set` update like any other property.
 
 The tick flips before the write finishes and is put back if the server refuses,
-because a round trip here is a request *plus* a full tree sync; a checkbox that
+because a round trip here is a request _plus_ a full tree sync; a checkbox that
 sits still that long reads as broken. It is state beside the synced value
 rather than a lone `useState`, so the pane follows the node when the listing
 changes underneath — see the two-field state in `FilePreview`.
@@ -225,7 +227,7 @@ the draft:
 
 **`accessed` is an atime, and it ticks on the read itself.** Two
 `FileNode/get` calls two seconds apart come back with two different values and
-the *same* state string. Whatever it is stored as, a client can never display
+the _same_ state string. Whatever it is stored as, a client can never display
 anything but "just now", and keeping it would rewrite the row on every sync for
 a value that carries no information.
 
@@ -256,7 +258,7 @@ Each of these cost a round of probing; none is guessable from the draft.
 **The blob id you upload is not the blob id you get back.** Upload answers with
 one id, and the node created from it carries a different one — the server
 re-addresses the content on store. So reading a file must use the `blobId` from
-a *fetched node*, never the one the upload returned. `readFile` takes the whole
+a _fetched node_, never the one the upload returned. `readFile` takes the whole
 node for exactly this reason.
 
 **`/set` answers a create with `{id}` and nothing else.** The spec says the
@@ -274,7 +276,7 @@ pass-through and does not recurse.
 `isTopLevel: true` filter condition; a null parent in a query is refused.
 
 **An unsupported filter condition is ignored, not refused.** `{role: 'trash'}`,
-`{hasAnyRole: false}` and `{totalNonsense: 1}` each return the *unfiltered* set
+`{hasAnyRole: false}` and `{totalNonsense: 1}` each return the _unfiltered_ set
 rather than `unsupportedFilter`, so a query built on a condition the server does
 not implement looks like it matched everything instead of failing. `role` and
 `hasAnyRole` are in that group — `role` is a TODO on both sides in Stalwart
@@ -293,7 +295,7 @@ wants find-or-create in one round trip instead of query-then-create.
 ## Testing
 
 `e2e/files.spec.ts` drives the real flow against Stalwart: create a folder,
-upload into it, assert the size the *server* reports (which is what proves the
+upload into it, assert the size the _server_ reports (which is what proves the
 content was stored rather than an empty node created), preview, rename, then
 delete the folder whole. Desktop-only, like every other state-mutating spec.
 
