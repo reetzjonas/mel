@@ -1,62 +1,32 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { Temporal } from 'temporal-polyfill'
 import type {
   Calendar,
   CalendarEvent,
-  EventLinks,
   EventPrivacy,
   FreeBusyStatus,
-  Participant,
   ParticipationStatus,
 } from '../../domain/calendar'
-import { REMINDER_PRESETS, reminderOf, withReminder } from '../../lib/alerts'
+import { reminderOf } from '../../lib/alerts'
 import { attachmentsOf } from '../../lib/attachments'
-import { formatCategories, parseCategories } from '../../lib/categories'
 import { t, type MsgKey } from '../../lib/i18n'
 import { mapHref, webHref } from '../../lib/links'
-import { followStartDay, formOf, repeatError, ruleOf, sameForm } from '../../lib/recurrenceForm'
-import { requestNotificationPermission } from '../../services/notifications'
+import { repeatError } from '../../lib/recurrenceForm'
 import { DialogHeader } from '../../ui/DialogHeader'
 import { Select } from '../../ui/Select'
 import { inputClass, primaryButtonClass, secondaryButtonClass } from '../../ui/styles'
 import { useMobileViewport, useModal } from '../../ui/useModal'
 import { EventAttachments } from './EventAttachments'
+import { eventToForm, formToEvent, eventTimes, type EventForm } from './eventForm'
+import { EventTimeField } from './EventTimeField'
 import { ParticipantsField, ParticipantStatusBadge } from './ParticipantsField'
 import { RecurrenceField } from './RecurrenceField'
+import { ReminderField } from './ReminderField'
 
 const RSVP_CHOICES = [
   ['accepted', 'cal.rsvp.accept'],
   ['tentative', 'cal.rsvp.maybe'],
   ['declined', 'cal.rsvp.decline'],
 ] as const satisfies ReadonlyArray<readonly [ParticipationStatus, MsgKey]>
-
-const REMINDER_LABELS: Record<number, MsgKey> = {
-  0: 'cal.reminder.m0',
-  5: 'cal.reminder.m5',
-  10: 'cal.reminder.m10',
-  15: 'cal.reminder.m15',
-  30: 'cal.reminder.m30',
-  60: 'cal.reminder.m60',
-  120: 'cal.reminder.m120',
-  1440: 'cal.reminder.m1440',
-  2880: 'cal.reminder.m2880',
-}
-
-/** The presets, plus the event's own value when another client set one that is not among them. */
-function reminderChoices(current: number | null): Array<[number, string]> {
-  const minutes =
-    current !== null && !(current in REMINDER_LABELS)
-      ? [...REMINDER_PRESETS, current]
-      : REMINDER_PRESETS
-  return [...minutes]
-    .sort((a, b) => a - b)
-    .map((m) => [
-      m,
-      REMINDER_LABELS[m]
-        ? t(REMINDER_LABELS[m])
-        : `${t('cal.reminder.custom')}: ${m} ${t('cal.min')}`,
-    ])
-}
 
 /** An outbound link the person chooses to follow; nothing here is fetched by mel. */
 function ExternalLink({
@@ -81,24 +51,6 @@ function ExternalLink({
       {children}
     </a>
   )
-}
-
-function partsOf(start: string, duration: string) {
-  const value = Temporal.PlainDateTime.from(start)
-  const end = value.add(Temporal.Duration.from(duration || 'PT1H'))
-  return {
-    date: value.toPlainDate().toString(),
-    time: value.toPlainTime().toString({ smallestUnit: 'minute' }),
-    endDate: end.toPlainDate().toString(),
-    endTime: end.toPlainTime().toString({ smallestUnit: 'minute' }),
-  }
-}
-
-function durationBetween(start: string, end: string, allDay: boolean) {
-  const from = Temporal.PlainDateTime.from(start)
-  const to = Temporal.PlainDateTime.from(end)
-  if (Temporal.PlainDateTime.compare(to, from) <= 0) return null
-  return from.until(to, { largestUnit: allDay ? 'day' : 'hour', smallestUnit: 'minute' }).toString()
 }
 
 export function EventDialog({
@@ -128,29 +80,27 @@ export function EventDialog({
   onRsvp: (status: ParticipationStatus) => void
   onClose: () => void
 }) {
-  const [title, setTitle] = useState(initial.title)
-  const [calendarId, setCalendarId] = useState(
-    Object.keys(initial.calendarIds)[0] ?? calendars?.[0]?.id ?? '',
-  )
-  const initialParts = partsOf(initial.start, initial.duration)
-  const [date, setDate] = useState(initialParts.date)
-  const [time, setTime] = useState(initialParts.time)
-  const [endDate, setEndDate] = useState(initialParts.endDate)
-  const [endTime, setEndTime] = useState(initialParts.endTime)
-  const [allDay, setAllDay] = useState(initial.showWithoutTime)
-  const [location, setLocation] = useState(initial.location)
-  const [meetingUrl, setMeetingUrl] = useState(initial.meetingUrl ?? '')
-  const [freeBusy, setFreeBusy] = useState<FreeBusyStatus>(initial.freeBusyStatus ?? 'busy')
-  const [privacy, setPrivacy] = useState<EventPrivacy>(initial.privacy ?? 'public')
-  const [categories, setCategories] = useState(formatCategories(initial.categories))
-  const [links, setLinks] = useState<EventLinks | undefined>(initial.links)
+  const [form, setForm] = useState(() => eventToForm(initial, calendars?.[0]?.id))
+  function update(fields: Partial<EventForm>) {
+    setForm((current) => ({ ...current, ...fields }))
+  }
+  const {
+    title,
+    calendarId,
+    date,
+    location,
+    meetingUrl,
+    freeBusy,
+    privacy,
+    categories,
+    links,
+    description,
+    repeat,
+    participants,
+    reminder,
+  } = form
   const [picking, setPicking] = useState(false)
-  const [description, setDescription] = useState(initial.description)
-  const initialRepeat = formOf(initial.recurrenceRule, initialParts.date)
-  const [repeat, setRepeat] = useState(initialRepeat)
-  const [participants, setParticipants] = useState<Participant[]>(initial.participants)
   const initialReminder = reminderOf(initial.alerts ?? {})?.minutes ?? null
-  const [reminder, setReminder] = useState<number | null>(initialReminder)
   const [showDetails, setShowDetails] = useState(
     Boolean(
       initial.location ||
@@ -175,84 +125,11 @@ export function EventDialog({
   )
 
   function save() {
-    if (!title.trim() || !date || repeatError(repeat, date)) return
-    const start = allDay ? `${date}T00:00:00` : `${date}T${time}:00`
-    const end = allDay ? `${endDate}T00:00:00` : `${endDate}T${endTime}:00`
-    const duration = durationBetween(start, end, allDay)
-    if (!duration) return
-    onSave({
-      ...initial,
-      calendarIds: calendarId ? { [calendarId]: true } : initial.calendarIds,
-      title: title.trim(),
-      start,
-      duration,
-      showWithoutTime: allDay,
-      location: location.trim(),
-      // A row that never read the link stays "unknown" unless the field was
-      // filled: an empty box there is not a request to clear the server's.
-      meetingUrl: meetingUrl.trim() || (initial.meetingUrl === undefined ? undefined : ''),
-      // Same rule for these: a row that never read them stays unknown while the
-      // controls sit at their defaults, so a save does not clear the server's.
-      freeBusyStatus:
-        initial.freeBusyStatus === undefined && freeBusy === 'busy' ? undefined : freeBusy,
-      privacy: initial.privacy === undefined && privacy === 'public' ? undefined : privacy,
-      categories:
-        initial.categories === undefined && !categories.trim()
-          ? undefined
-          : parseCategories(categories),
-      description: description.trim(),
-      // Untouched controls keep the rule as the server has it, including what
-      // they cannot show (a `byMonthDay`, an `until` with a time of day).
-      recurrenceRule: sameForm(initialRepeat, repeat)
-        ? initial.recurrenceRule
-        : ruleOf(repeat, date, initial.recurrenceRule),
-      participants,
-      // Left as it was unless changed: an event whose alerts were never read
-      // must not be handed an empty map that then overwrites the server's.
-      links,
-      alerts:
-        reminder === initialReminder
-          ? initial.alerts
-          : withReminder(initial.alerts ?? {}, reminder),
-    })
+    const event = formToEvent(form, initial)
+    if (event) onSave(event)
   }
 
-  function toggleAllDay(next: boolean) {
-    setAllDay(next)
-    if (next && endDate <= date)
-      setEndDate(Temporal.PlainDate.from(date).add({ days: 1 }).toString())
-    if (!next && time === '00:00' && endTime === '00:00') {
-      setTime('10:00')
-      setEndTime('11:00')
-    }
-  }
-
-  function changeStartDate(next: string) {
-    const shift = Temporal.PlainDate.from(date).until(Temporal.PlainDate.from(next), {
-      largestUnit: 'day',
-    }).days
-    setDate(next)
-    setEndDate(Temporal.PlainDate.from(endDate).add({ days: shift }).toString())
-    setRepeat((form) => followStartDay(form, date, next))
-  }
-
-  function changeStartTime(next: string) {
-    const duration = durationBetween(`${date}T${time}:00`, `${endDate}T${endTime}:00`, false)
-    setTime(next)
-    if (!duration) return
-    // Start-date edits already retain the duration. Do the same for the time,
-    // so changing a new event from its default morning slot cannot leave Save
-    // disabled because its untouched end time is now in the past.
-    const end = Temporal.PlainDateTime.from(`${date}T${next}:00`).add(
-      Temporal.Duration.from(duration),
-    )
-    setEndDate(end.toPlainDate().toString())
-    setEndTime(end.toPlainTime().toString({ smallestUnit: 'minute' }))
-  }
-
-  const start = allDay ? `${date}T00:00:00` : `${date}T${time}:00`
-  const end = allDay ? `${endDate}T00:00:00` : `${endDate}T${endTime}:00`
-  const invalidEnd = !durationBetween(start, end, allDay)
+  const invalidEnd = !eventTimes(form).duration
   const invalidRepeat = repeatError(repeat, date) !== null
 
   const shell = (children: ReactNode) => (
@@ -388,14 +265,14 @@ export function EventDialog({
             className="min-h-11 w-full bg-transparent text-xl font-semibold outline-none placeholder:text-ink-subtle sm:min-h-0"
             placeholder={t('cal.title')}
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => update({ title: e.target.value })}
             autoFocus
           />
           {calendars && calendars.length > 1 && (
             <Select
               aria-label={t('cal.calendar')}
               value={calendarId}
-              onChange={(e) => setCalendarId(e.target.value)}
+              onChange={(e) => update({ calendarId: e.target.value })}
               controlClassName="border-0 bg-transparent px-0 py-1.5 text-ink-muted focus:ring-0"
             >
               {calendars.map((c) => (
@@ -407,70 +284,13 @@ export function EventDialog({
           )}
         </div>
 
-        <section className="space-y-3 rounded-panel bg-surface-2 p-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium">{t('cal.when')}</h3>
-            <label className="flex min-h-11 items-center gap-2 text-sm text-ink-muted sm:min-h-0">
-              <input
-                type="checkbox"
-                checked={allDay}
-                onChange={(e) => toggleAllDay(e.target.checked)}
-              />
-              {t('cal.allDay')}
-            </label>
-          </div>
-          <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
-            <label className="space-y-1">
-              <span className="text-xs text-ink-muted">{t('cal.startDate')}</span>
-              <input
-                className={inputClass}
-                type="date"
-                value={date}
-                onChange={(e) => changeStartDate(e.target.value)}
-              />
-            </label>
-            {!allDay && (
-              <label className="space-y-1">
-                <span className="text-xs text-ink-muted">{t('cal.startTime')}</span>
-                <input
-                  className={inputClass}
-                  type="time"
-                  value={time}
-                  onChange={(e) => changeStartTime(e.target.value)}
-                />
-              </label>
-            )}
-          </div>
-          <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
-            <label className="space-y-1">
-              <span className="text-xs text-ink-muted">{t('cal.endDate')}</span>
-              <input
-                className={inputClass}
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-              />
-            </label>
-            {!allDay && (
-              <label className="space-y-1">
-                <span className="text-xs text-ink-muted">{t('cal.endTime')}</span>
-                <input
-                  className={inputClass}
-                  type="time"
-                  value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                />
-              </label>
-            )}
-          </div>
-          {invalidEnd && <p className="text-xs text-danger">{t('cal.invalidEnd')}</p>}
-        </section>
+        <EventTimeField form={form} invalidEnd={invalidEnd} update={update} />
 
         <section className="space-y-2">
           <h3 className="text-sm font-medium">{t('cal.attendees')}</h3>
           <ParticipantsField
             value={participants}
-            onChange={setParticipants}
+            onChange={(participants) => update({ participants })}
             accountId={accountId}
             self={self}
           />
@@ -487,31 +307,17 @@ export function EventDialog({
           </button>
           {showDetails && (
             <div className="space-y-4">
-              <RecurrenceField value={repeat} startDate={date} onChange={setRepeat} />
+              <RecurrenceField
+                value={repeat}
+                startDate={date}
+                onChange={(repeat) => update({ repeat })}
+              />
               {!occurrence && (
-                <label className="space-y-1">
-                  <span className="text-xs text-ink-muted">{t('cal.reminder')}</span>
-                  <Select
-                    value={reminder === null ? 'none' : String(reminder)}
-                    onChange={(e) => {
-                      const next = e.target.value === 'none' ? null : Number(e.target.value)
-                      setReminder(next)
-                      if (
-                        next !== null &&
-                        'Notification' in window &&
-                        Notification.permission === 'default'
-                      )
-                        void requestNotificationPermission()
-                    }}
-                  >
-                    <option value="none">{t('cal.reminder.none')}</option>
-                    {reminderChoices(initialReminder).map(([m, label]) => (
-                      <option key={m} value={m}>
-                        {label}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
+                <ReminderField
+                  reminder={reminder}
+                  initialReminder={initialReminder}
+                  onChange={(reminder) => update({ reminder })}
+                />
               )}
               {occurrence && <p className="text-xs text-ink-muted">{t('cal.scope.hint')}</p>}
               <div className="space-y-3 pt-3">
@@ -519,7 +325,7 @@ export function EventDialog({
                   className={inputClass}
                   placeholder={t('cal.location')}
                   value={location}
-                  onChange={(e) => setLocation(e.target.value)}
+                  onChange={(e) => update({ location: e.target.value })}
                 />
                 {location.trim() && (
                   <ExternalLink href={mapHref(location)}>{t('cal.openInMaps')}</ExternalLink>
@@ -531,7 +337,7 @@ export function EventDialog({
                   placeholder={t('cal.meetingLink')}
                   aria-label={t('cal.meetingLink')}
                   value={meetingUrl}
-                  onChange={(e) => setMeetingUrl(e.target.value)}
+                  onChange={(e) => update({ meetingUrl: e.target.value })}
                 />
                 {webHref(meetingUrl) && (
                   <ExternalLink href={webHref(meetingUrl)} join>
@@ -543,7 +349,7 @@ export function EventDialog({
                     <span className="text-xs text-ink-muted">{t('cal.showAs')}</span>
                     <Select
                       value={freeBusy}
-                      onChange={(e) => setFreeBusy(e.target.value as FreeBusyStatus)}
+                      onChange={(e) => update({ freeBusy: e.target.value as FreeBusyStatus })}
                     >
                       <option value="busy">{t('cal.busy')}</option>
                       <option value="free">{t('cal.free')}</option>
@@ -553,7 +359,7 @@ export function EventDialog({
                     <span className="text-xs text-ink-muted">{t('cal.privacy')}</span>
                     <Select
                       value={privacy}
-                      onChange={(e) => setPrivacy(e.target.value as EventPrivacy)}
+                      onChange={(e) => update({ privacy: e.target.value as EventPrivacy })}
                     >
                       <option value="public">{t('cal.privacy.public')}</option>
                       <option value="private">{t('cal.privacy.private')}</option>
@@ -566,13 +372,13 @@ export function EventDialog({
                   placeholder={t('cal.categories')}
                   aria-label={t('cal.categories')}
                   value={categories}
-                  onChange={(e) => setCategories(e.target.value)}
+                  onChange={(e) => update({ categories: e.target.value })}
                 />
                 <textarea
                   className={`${inputClass} min-h-20`}
                   placeholder={t('cal.descriptionField')}
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(e) => update({ description: e.target.value })}
                 />
                 {!occurrence && (
                   <div className="space-y-1">
@@ -581,7 +387,7 @@ export function EventDialog({
                       links={links}
                       accountId={accountId}
                       canUseFiles={canUseFiles}
-                      onChange={setLinks}
+                      onChange={(links) => update({ links })}
                       onPicking={setPicking}
                     />
                   </div>
