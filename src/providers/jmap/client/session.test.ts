@@ -11,6 +11,12 @@ import {
 import { Cap, type JmapSession } from './types/core'
 
 describe('sessionUrlFor', () => {
+  it('does not mistake the jmap subdomain for a session path', () => {
+    expect(sessionUrlFor('https://jmap.example.com')).toBe(
+      'https://jmap.example.com/.well-known/jmap',
+    )
+  })
+
   it('appends the well-known path to a bare host', () => {
     expect(sessionUrlFor('mail.example.com')).toBe('https://mail.example.com/.well-known/jmap')
   })

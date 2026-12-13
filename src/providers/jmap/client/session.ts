@@ -11,9 +11,10 @@ import { Cap, type CoreCapability, type JmapSession } from './types/core'
 export function sessionUrlFor(input: string): string {
   const trimmed = input.trim()
   if (/^https?:\/\//.test(trimmed)) {
-    return trimmed.includes('/jmap') || trimmed.includes('/.well-known')
-      ? trimmed
-      : `${trimmed.replace(/\/$/, '')}/.well-known/jmap`
+    const url = URL.parse(trimmed)
+    if (!url || /\/(?:jmap|\.well-known)(?:\/|$)/.test(url.pathname)) return trimmed
+    url.pathname = `${url.pathname.replace(/\/$/, '')}/.well-known/jmap`
+    return url.href
   }
   return `https://${trimmed}/.well-known/jmap`
 }
