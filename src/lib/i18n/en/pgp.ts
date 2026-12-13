@@ -1,0 +1,78 @@
+export const pgp = {
+  'compose.encrypt': 'Encrypt',
+  'compose.sign': 'Sign',
+  'compose.noKeyFor':
+    'No OpenPGP key for {recipients} — add it to their contact card, or turn encryption off.',
+  'compose.keyLocked': 'Unlock your OpenPGP key to sign:',
+  'compose.noOwnKey': 'Import your OpenPGP key in Settings → Security first.',
+  'compose.encryptNotes':
+    'The subject line is not encrypted. Encrypted messages are not saved as drafts on the server.',
+  'pgp.section': 'OpenPGP key',
+  'pgp.hint':
+    'Your own OpenPGP key reads mail encrypted to you and recognises your own signatures. It stays on this device — mel has nowhere to sync it to — and it is kept protected by its own passphrase, separate from the one for encrypting local data.',
+  'pgp.none': 'No key imported yet.',
+  'pgp.import': 'Import key',
+  'pgp.importPaste': 'Paste your secret key (ASCII armor) or choose a file',
+  'pgp.chooseFile': 'Choose file…',
+  'pgp.check': 'Continue',
+  'pgp.invalid': 'This is not an OpenPGP secret key.',
+  'pgp.isPublic':
+    'This is a public key. To read mail encrypted to you, mel needs the secret key — in GnuPG: gpg --export-secret-keys --armor',
+  'pgp.protectedAsk': 'Enter the passphrase this key is protected with.',
+  'pgp.unprotectedAsk':
+    'This key has no passphrase. mel only stores protected keys, so choose one now — you will need it to read encrypted mail.',
+  'pgp.passphrase': 'Key passphrase',
+  'pgp.confirm': 'Repeat key passphrase',
+  'pgp.mismatch': 'Passphrases do not match',
+  'pgp.wrongPassphrase': 'Wrong passphrase for this key',
+  'pgp.importing': 'Importing…',
+  'pgp.cancel': 'Cancel',
+  'pgp.unlocked': 'Unlocked for this session',
+  'pgp.locked': 'Locked',
+  'pgp.lock': 'Lock',
+  'pgp.exportPublic': 'Export public key',
+  'pgp.exportSecret': 'Export secret key',
+  'pgp.remove': 'Remove',
+  'pgp.removeTitle': 'Remove this key from mel?',
+  'pgp.removeBody':
+    'Mail encrypted to it can no longer be read here. If this device holds the only copy, export the secret key first.',
+  'pgp.fingerprint': 'Fingerprint',
+  'pgp.userIds': 'User ID',
+  'pgp.created': 'Created',
+  'pgp.expires': 'Expires',
+  'pgp.expired': 'Expired',
+  'pgp.revoked': 'Revoked',
+  'pgp.never': 'never',
+  'pgp.encrypted': 'Encrypted',
+  'pgp.subjectClear': 'The subject line was not encrypted.',
+  'pgp.signedBy': 'Signed by {signer}',
+  'pgp.signedByYou': 'Signed by you',
+  'pgp.notSigned': 'Not signed — nothing confirms who wrote it.',
+  'pgp.unknownKey':
+    'Signed, but the sender’s key is not on their contact card, so the signature cannot be checked.',
+  'pgp.invalidSignature': 'The signature does not match',
+  'pgp.invalidSignatureHint':
+    'The message may have been changed after it was signed, or the signature is damaged. Do not trust its content as coming from the sender.',
+  'pgp.partial': 'Only part of this message is covered; the text around it is not.',
+  'pgp.lockedBand': 'This message is encrypted',
+  'pgp.lockedHint': 'Enter your key passphrase to read it.',
+  'pgp.unlock': 'Unlock',
+  'pgp.unlocking': 'Unlocking…',
+  'pgp.noKeyHint': 'To read it here, import your OpenPGP secret key.',
+  'pgp.openSettings': 'Open settings',
+  'pgp.undecryptable': 'This message is encrypted, but not to any key stored in mel.',
+  'pgp.unavailable':
+    'Could not load what is needed to check this message’s encryption or signature.',
+  'pgp.checking': 'Checking…',
+  'autocrypt.offer': '{sender} sent their public key along with this message.',
+  'autocrypt.offerHint':
+    'Saved to the contact, it lets you send {sender} encrypted mail. Check the fingerprint with them if you can.',
+  'autocrypt.add': 'Add key to contact',
+  'autocrypt.adding': 'Adding…',
+  'autocrypt.added': 'Key saved to {sender}’s contact',
+  'autocrypt.addFailed': 'Could not save the key',
+  'autocrypt.differs':
+    'This message carries a different key for {sender} than the one in your contacts.',
+  'autocrypt.differsHint':
+    'Your contacts stay as they are. If {sender} has not told you about a new key, the message may not be from them.',
+}

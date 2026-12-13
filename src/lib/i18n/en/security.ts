@@ -1,0 +1,20 @@
+export const security = {
+  'crypto.unlockTitle': 'Unlock mel',
+  'crypto.unlock': 'Unlock',
+  'crypto.passphrase': 'Passphrase',
+  'crypto.wrongPassphrase': 'Wrong passphrase',
+  'crypto.section': 'Encryption at rest',
+  'crypto.enabled': 'Local data is encrypted',
+  'crypto.enable': 'Encrypt local data',
+  'crypto.enableHint':
+    'Mail, contacts and calendar data in this browser are encrypted with a passphrase. Without it, the local data cannot be read.',
+  'crypto.confirm': 'Repeat passphrase',
+  'crypto.mismatch': 'Passphrases do not match',
+  'crypto.working': 'Encrypting…',
+  'crypto.disable': 'Disable encryption',
+  'crypto.lockNow': 'Lock now',
+  'crypto.changePassphrase': 'Change passphrase',
+  'crypto.currentPassphrase': 'Current passphrase',
+  'crypto.newPassphrase': 'New passphrase',
+  'crypto.changed': 'Passphrase changed',
+}

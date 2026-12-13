@@ -1,0 +1,17 @@
+export const shortcuts = {
+  'shortcuts.title': 'Keyboard shortcuts',
+  'shortcuts.close': 'Close',
+  'shortcuts.jk': 'Next / previous message',
+  'shortcuts.e': 'Archive',
+  'shortcuts.del': 'Delete',
+  'shortcuts.s': 'Toggle flag',
+  'shortcuts.u': 'Mark unread',
+  'shortcuts.r': 'Reply',
+  'shortcuts.a': 'Reply all',
+  'shortcuts.f': 'Forward',
+  'shortcuts.c': 'New message',
+  'shortcuts.slash': 'Search',
+  'shortcuts.gi': 'Go to inbox',
+  'shortcuts.help': 'This help',
+  'shortcuts.send': 'Send (while writing)',
+}

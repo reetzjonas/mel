@@ -175,7 +175,7 @@ view from outside React, since neither has a listener otherwise:
   `mel:hidden-calendars` event the same way.
 
 **Language is different: it cannot be applied in place at all.** There is
-no reactive plumbing anywhere in `lib/i18n.ts` — `currentLocale` is a
+no reactive plumbing anywhere in `lib/i18n/index.ts` — `currentLocale` is a
 module-load-time constant, and the language `<select>` is the only writer,
 always followed by `location.reload()`. Given there is no draft-loss
 protection anywhere in mel today (no `beforeunload` guard), auto-reloading
