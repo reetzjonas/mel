@@ -1,4 +1,4 @@
-import type { ComposeInit } from '../app/store'
+import type { ComposeInit } from '../domain/compose'
 import type { EmailAddress, EmailBody, EmailHeader } from '../domain/email'
 import type { Identity, OutgoingAttachment, OutgoingEmail } from '../domain/identity'
 import { sanitizeMailHtml } from '../lib/htmlSanitize'

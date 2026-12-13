@@ -11,7 +11,7 @@
  * changed something).
  *
  * `applySettingsSilently` deliberately does not call the same setter a user
- * edit would: `setThemeTuning` and `useUi().setConversationView` never push
+ * edit would: `setThemeTuning` and `setConversationView` never push
  * on their own (the push happens at the UI call site instead), so calling
  * them here is safe and needs no separate "silent" variant. Theme
  * preference and language are the two that do need one — see
@@ -20,15 +20,15 @@
  * language change cannot apply in place at all; see the comment there).
  */
 
-import { applyThemePreferenceSilently, STORAGE_KEY as THEME_KEY } from '../app/theme'
-import { setThemeTuning, themeTuning, type ThemeTuning } from '../app/themeTuning'
-import { useUi } from '../app/store'
-import { conversationView } from '../lib/conversationView'
+import { applyThemePreferenceSilently, STORAGE_KEY as THEME_KEY } from '../lib/theme'
+import { setThemeTuning, themeTuning, type ThemeTuning } from '../lib/themeTuning'
+import { conversationView, setConversationView } from '../lib/conversationView'
 import { applyHiddenCalendarsSilently, readHiddenCalendars } from '../lib/hiddenCalendars'
 import { t } from '../lib/i18n'
 import { db } from '../storage/db'
 import { openEnvelope, sealPlain } from '../storage/envelope'
 import { enqueue, type OutboxAction } from '../sync/outbox'
+import { notify } from './notices'
 
 const LANG_KEY = 'mel:lang'
 
@@ -87,7 +87,7 @@ function applyLanguageSilently(lang: 'system' | 'en' | 'de'): void {
   if (current === lang) return
   if (lang === 'system') localStorage.removeItem(LANG_KEY)
   else localStorage.setItem(LANG_KEY, lang)
-  useUi.getState().showSnackbar({
+  notify({
     message: t('settings.sync.languageChanged'),
     actionLabel: t('app.reload'),
     action: () => location.reload(),
@@ -109,10 +109,9 @@ export function applySettingsSilently(accountId: string, parsed: Record<string, 
     setThemeTuning((parsed.themeTuning as ThemeTuning | null) ?? null)
   }
   if (typeof parsed.conversationView === 'boolean') {
-    // The store's own action, not the bare module setter: it also updates
-    // the zustand mirror an already-mounted mail list reads, which a direct
-    // `lib/conversationView.ts` write would leave stale until a remount.
-    useUi.getState().setConversationView(parsed.conversationView)
+    // The store's mirror for an already-mounted mail list follows through the
+    // module's change listener (app/store.ts).
+    setConversationView(parsed.conversationView)
   }
   if (
     Array.isArray(parsed.hiddenCalendars) &&

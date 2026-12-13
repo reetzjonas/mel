@@ -25,7 +25,7 @@ import { startScheduler } from '../sync/scheduler'
 import { Snackbar } from '../ui/Snackbar'
 import { secondaryIconButtonClass } from '../ui/styles'
 import { visibleApps } from './apps'
-import { useTheme } from './theme'
+import { useTheme } from '../lib/theme'
 import { UnlockGate } from './UnlockGate'
 import { useUi } from './store'
 

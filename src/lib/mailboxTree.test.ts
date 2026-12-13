@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Mailbox } from '../../domain/mailbox'
+import type { Mailbox } from '../domain/mailbox'
 import { descendantsOf, mailboxTree, moveTargets } from './mailboxTree'
 
 const mb = (id: string, name: string, parentId: string | null, role: string | null = null) =>

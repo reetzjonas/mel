@@ -1,6 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ThemeContext, STORAGE_KEY, THEME_PREFERENCE_EVENT, type ThemePreference } from './theme'
-import { applyThemeTuning, useThemeTuning } from './themeTuning'
+import {
+  ThemeContext,
+  STORAGE_KEY,
+  THEME_PREFERENCE_EVENT,
+  type ThemePreference,
+} from '../lib/theme'
+import { applyThemeTuning, useThemeTuning } from '../lib/themeTuning'
 
 function resolve(pref: ThemePreference): 'light' | 'dark' {
   if (pref !== 'system') return pref

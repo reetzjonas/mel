@@ -37,11 +37,11 @@ import {
   setFileNodeDrag,
   suppressContextMenu,
 } from '../../lib/dragAndDrop'
-import { archiveName } from './archive'
+import { archiveName } from '../../lib/archive'
 import { symlinkPath } from './symlink'
 import { FilePreview } from './FilePreview'
 import { useAllNodes, useFilePath, useFolderChildren } from './hooks'
-import { isHidden, isInFolder, moveTargets } from './tree'
+import { isHidden, isInFolder, moveTargets } from '../../lib/fileTree'
 import { nodeIcon, nodeLabel } from './nodePresentation'
 
 type Dialog =

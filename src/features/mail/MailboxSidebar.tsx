@@ -29,7 +29,7 @@ import {
   setFolderDrag,
   suppressContextMenu,
 } from '../../lib/dragAndDrop'
-import { mailboxTree, moveTargets } from './mailboxTree'
+import { mailboxTree, moveTargets } from '../../lib/mailboxTree'
 import { SyncStatus } from './SyncStatus'
 import { useSentNeedsAttention } from './hooks'
 

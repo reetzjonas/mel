@@ -8,7 +8,7 @@ import { modalPanelClass, modalScrimClass } from '../../ui/styles'
 import { useMobileViewport, useModal } from '../../ui/useModal'
 import { useFilePath, useFolderChildren } from './hooks'
 import { nodeIcon, nodeLabel } from './nodePresentation'
-import { isHidden } from './tree'
+import { isHidden } from '../../lib/fileTree'
 
 /**
  * Pick one file out of Files: folders open, files are chosen.

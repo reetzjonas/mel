@@ -1,4 +1,4 @@
-import type { Mailbox } from '../../domain/mailbox'
+import type { Mailbox } from '../domain/mailbox'
 
 const ROLE_ORDER: Record<string, number> = {
   inbox: 0,

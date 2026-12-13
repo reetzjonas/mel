@@ -1,6 +1,6 @@
 import { unzipSync, strFromU8 } from 'fflate'
 import { describe, expect, it } from 'vitest'
-import type { FileNode } from '../../domain/file'
+import type { FileNode } from '../domain/file'
 import { archiveEntries, archiveName, writeArchive } from './archive'
 
 function node(part: Partial<FileNode> & { id: string; name: string }): FileNode {

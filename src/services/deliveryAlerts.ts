@@ -1,8 +1,8 @@
 import { hasFailure, type Submission } from '../domain/submission'
 import { t } from '../lib/i18n'
-import { useUi } from '../app/store'
 import { db } from '../storage/db'
 import { openEnvelope } from '../storage/envelope'
+import { notify } from './notices'
 
 /*
  * Saying that a sent message was refused, as soon as the sync learns of it
@@ -61,7 +61,7 @@ export async function showDeliveryAlert(
     else new Notification(t('mail.notDelivered'), options)
     return
   }
-  useUi.getState().showSnackbar({
+  notify({
     message: text,
     actionLabel: t('mail.showMessage'),
     action: () => open(url),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { FileNode } from '../../domain/file'
-import { deepestFirst, isHidden, isInFolder, moveTargets, withDescendants } from './tree'
+import type { FileNode } from '../domain/file'
+import { deepestFirst, isHidden, isInFolder, moveTargets, withDescendants } from './fileTree'
 
 const dir = (id: string, parentId: string | null = null): FileNode => ({
   id,

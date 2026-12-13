@@ -9,7 +9,7 @@
  * needs testing against awkward trees, and only the second needs a library.
  */
 
-import type { FileNode } from '../../domain/file'
+import type { FileNode } from '../domain/file'
 
 export interface ArchiveEntry {
   /** Where it lands inside the archive; a trailing slash marks a directory. */
