@@ -41,7 +41,8 @@ mfaToken?, clientId: "mel", redirectUri, codeChallenge, codeChallengeMethod:
    refresh token.
 3. `grant_type=refresh_token` buys the next access token. Stalwart did not
    rotate the refresh token when tested; if a server does, the new one replaces
-   the stored one (`onRefreshTokenRotated`, registered in `sync/connections.ts`).
+   the stored one (`Provider.onCredentialsRotated`, registered through the
+   registry in `sync/connections.ts`).
 
 `<origin>` is the origin of the session URL. A server where POSTing to
 `/api/auth` fails in any way (404, CORS, HTML) is simply one without the login:

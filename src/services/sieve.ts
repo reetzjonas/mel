@@ -1,6 +1,11 @@
 import type { SieveScript } from '../domain/sieve'
-import { isActiveScript, isSyntaxError } from '../providers/jmap/sieve'
-import type { SetFailure, SieveProvider, SieveScriptEdit } from '../providers/types'
+import {
+  SIEVE_INVALID,
+  SIEVE_IS_ACTIVE,
+  type SetFailure,
+  type SieveProvider,
+  type SieveScriptEdit,
+} from '../providers/types'
 import { connectionFor } from '../sync/connections'
 
 /**
@@ -28,11 +33,12 @@ export interface SieveOutcome {
 
 function outcome(failure: SetFailure | null): SieveOutcome {
   if (!failure) return { ok: true }
-  const blocker: SieveBlocker = isSyntaxError(failure)
-    ? 'syntax'
-    : isActiveScript(failure)
-      ? 'active'
-      : 'other'
+  const blocker: SieveBlocker =
+    failure.type === SIEVE_INVALID
+      ? 'syntax'
+      : failure.type === SIEVE_IS_ACTIVE
+        ? 'active'
+        : 'other'
   return { ok: false, blocker, message: failure.description ?? failure.type }
 }
 

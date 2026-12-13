@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Transport } from '../providers/jmap/client/transport'
+import { createJmapWebPush } from '../providers/jmap/webPush'
 import type { Invocation, JmapRequest } from '../providers/jmap/client/types/core'
 import { db } from '../storage/db'
 import { sealPlain } from '../storage/envelope'
@@ -31,28 +32,13 @@ const transport = { fetchRaw: vi.fn(), request: answering } as unknown as Transp
 let vapidKey: string | null = 'BServerKey'
 let serverCapabilities = { webPush: true }
 
-vi.mock('../providers/jmap/client/transport', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../providers/jmap/client/transport')>()),
-  createTransport: () => transport,
-}))
-vi.mock('../providers/jmap/client/session', () => ({
-  fetchSession: () =>
-    Promise.resolve({
-      apiUrl: 'https://jmap.test/api',
-      session: {
-        capabilities: vapidKey
-          ? { 'urn:ietf:params:jmap:webpush-vapid': { applicationServerKey: vapidKey } }
-          : {},
-      },
-    }),
-}))
 vi.mock('../sync/connections', () => ({
-  storedAccount: () =>
+  connectionFor: () =>
     Promise.resolve({
-      account: { sessionUrl: 'https://jmap.test/.well-known/jmap' },
-      credentials: { method: 'basic', username: 'a', secret: 'b' },
+      capabilities: serverCapabilities,
+      // The real JMAP side, over the scripted transport above.
+      webPush: createJmapWebPush(transport, vapidKey),
     }),
-  connectionFor: () => Promise.resolve({ capabilities: serverCapabilities }),
 }))
 
 const {

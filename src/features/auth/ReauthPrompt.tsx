@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { t } from '../../lib/i18n'
-import { TotpRequired } from '../../providers/jmap/client/auth'
-import { oauthRedirectLogin } from '../../providers/jmap/client/oauthRedirect'
+import { TotpRequired } from '../../domain/account'
 import {
   oauthAccountCredentials,
   reauthenticate,
@@ -101,9 +100,8 @@ function ReauthDialog({
     setBusy(true)
     setError(null)
     try {
-      const creds = await oauthRedirectLogin({ ...oauth, signal: controller.signal })
+      await reauthenticateWithOAuth(accountId, { ...oauth, signal: controller.signal })
       if (controller.signal.aborted) return
-      await reauthenticateWithOAuth(accountId, creds)
       onClose()
     } catch (err) {
       if (!controller.signal.aborted)

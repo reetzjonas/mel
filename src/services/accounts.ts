@@ -1,11 +1,9 @@
-import type { Account, Credentials } from '../domain/account'
+import { TotpRequired, type Account, type Credentials } from '../domain/account'
 import { clearAppBadge } from '../lib/appBadge'
 import { t } from '../lib/i18n'
 import { classifyConnectionError, type ConnectionError } from '../lib/netError'
-import { TotpRequired, tokenLogin } from '../providers/jmap/client/auth'
-import { fetchSession, primaryMailAccount, sessionUrlFor } from '../providers/jmap/client/session'
-import { JmapError } from '../providers/jmap/client/transport'
 import { providerFor } from '../providers/registry'
+import { ProviderError, type OAuthLogin } from '../providers/types'
 import { db } from '../storage/db'
 import { lockOwnKeys } from './pgpKeys'
 import { openEnvelope, sealPlain } from '../storage/envelope'
@@ -32,23 +30,14 @@ export class NoServerFound extends Error {
   }
 }
 
-/**
- * A password swapped for a refresh token where the server has a token login;
- * the credentials unchanged otherwise (another server, an API token).
- */
-async function preferTokens(
-  sessionUrl: string,
-  credentials: Credentials,
-  totp?: string,
-): Promise<Credentials> {
-  if (credentials.method !== 'basic' || !credentials.username) return credentials
-  const tokens = await tokenLogin({
-    sessionUrl,
-    username: credentials.username,
-    password: credentials.secret,
-    totp,
-  })
-  return tokens ?? credentials
+/** Where a server for this address conventionally lives, most likely first. */
+export function loginCandidates(email: string): string[] {
+  return providerFor('jmap').discoveryCandidates(email)
+}
+
+/** The servers the address's domain names in DNS. Asks a public resolver, so only on request. */
+export function dnsLoginCandidates(email: string): Promise<string[]> {
+  return providerFor('jmap').dnsCandidates(email)
 }
 
 /**
@@ -75,12 +64,12 @@ export async function addAccount(
   for (const candidate of candidates) {
     tried.push(candidate)
     try {
-      stored = await preferTokens(sessionUrlFor(candidate), credentials, totp)
+      stored = await providerFor('jmap').preferTokens(candidate, credentials, totp)
       conn = await providerFor('jmap').connect(candidate, stored, localId)
       break
     } catch (e) {
       if (e instanceof TotpRequired) throw e
-      if (e instanceof JmapError && e.kind === 'auth') throw e
+      if (e instanceof ProviderError && e.kind === 'auth') throw e
       // Anything else (DNS failure, CORS, 404, a non-JMAP host) → next guess.
       lastError = classifyConnectionError(e)
     }
@@ -94,6 +83,22 @@ export async function addAccount(
   })
   void syncAccount(localId)
   return localId
+}
+
+/**
+ * Sign in through the server's own page and add the account.
+ *
+ * Call it straight from the click: the sign-in window has to open before
+ * anything is awaited, or the browser no longer counts it as the user's doing.
+ */
+export async function addAccountWithOAuth(login: OAuthLogin): Promise<string> {
+  const credentials = await providerFor('jmap').oauthLogin(login)
+  return addAccount([login.server], credentials)
+}
+
+/** Whether the server at `server` offers sign-in through its own page. */
+export function offersBrowserOAuth(server: string, signal: AbortSignal): Promise<boolean> {
+  return providerFor('jmap').offersBrowserOAuth(server, signal)
 }
 
 async function storeCredentials(accountId: string, credentials: Credentials): Promise<void> {
@@ -119,14 +124,19 @@ export async function reauthenticate(
   const next: Credentials =
     credentials.method === 'bearer'
       ? { method: 'bearer', secret }
-      : await preferTokens(account.sessionUrl, { method: 'basic', username, secret }, totp)
+      : await providerFor(account.provider).preferTokens(
+          account.sessionUrl,
+          { method: 'basic', username, secret },
+          totp,
+        )
   await replaceAccountCredentials(account, next)
 }
 
-export async function oauthAccountCredentials(accountId: string) {
+/** What signing this account in again through the server's own page starts from. */
+export async function oauthAccountCredentials(accountId: string): Promise<OAuthLogin> {
   const { account, credentials } = await storedAccount(accountId)
   return {
-    sessionUrl: account.sessionUrl,
+    server: account.sessionUrl,
     username: credentials.username ?? account.label,
     clientId:
       credentials.method === 'oauth' && credentials.clientId !== 'mel'
@@ -135,15 +145,22 @@ export async function oauthAccountCredentials(accountId: string) {
   }
 }
 
-export async function reauthenticateWithOAuth(accountId: string, next: Credentials): Promise<void> {
+/**
+ * Sign an account in again through the server's own page. Like
+ * `addAccountWithOAuth`, call it straight from the click. Nothing is stored
+ * when `login.signal` was aborted meanwhile.
+ */
+export async function reauthenticateWithOAuth(accountId: string, login: OAuthLogin): Promise<void> {
+  const next = await providerFor('jmap').oauthLogin(login)
+  if (login.signal?.aborted) return
   const { account } = await storedAccount(accountId)
   await replaceAccountCredentials(account, next)
 }
 
 async function replaceAccountCredentials(account: Account, next: Credentials): Promise<void> {
-  const resolved = await fetchSession(account.sessionUrl, next)
-  if (primaryMailAccount(resolved.session) !== account.remoteAccountId)
-    throw new JmapError(t('login.oauthWrongAccount'), 'auth')
+  const remote = await providerFor(account.provider).remoteAccountId(account.sessionUrl, next)
+  if (remote !== account.remoteAccountId)
+    throw new ProviderError(t('login.oauthWrongAccount'), 'auth')
   const accountId = account.id
   await storeCredentials(accountId, next)
   await stopScheduler(accountId)
@@ -159,18 +176,13 @@ async function replaceAccountCredentials(account: Account, next: Credentials): P
  */
 export async function upgradeToTokens(accountId: string): Promise<void> {
   const { account, credentials } = await storedAccount(accountId)
-  if (credentials.method !== 'basic' || !credentials.username) return
-  let tokens: Credentials | null
+  let tokens: Credentials
   try {
-    tokens = await tokenLogin({
-      sessionUrl: account.sessionUrl,
-      username: credentials.username,
-      password: credentials.secret,
-    })
+    tokens = await providerFor(account.provider).preferTokens(account.sessionUrl, credentials)
   } catch {
     return
   }
-  if (!tokens) return
+  if (tokens === credentials) return
   await storeCredentials(accountId, tokens)
   // The open connection keeps the password it was made with until the next
   // start; the next one is made from the token.

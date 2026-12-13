@@ -1,13 +1,17 @@
 import type { Account, Credentials } from '../../domain/account'
 import { t } from '../../lib/i18n'
 import type { Provider, ProviderConnection } from '../types'
+import { authorizedFetch, onRefreshTokenRotated, tokenLogin } from './client/auth'
+import { oauthRedirectLogin, offersBrowserOAuth } from './client/oauthRedirect'
 import { createTransport } from './client/transport'
 import {
   capabilitiesFor,
   coreLimits,
+  discoveryCandidates,
   fetchSession,
   primaryMailAccount,
   sessionUrlFor,
+  srvCandidates,
 } from './client/session'
 import { createJmapCalendars } from './calendars'
 import { createJmapContacts } from './contacts'
@@ -15,7 +19,14 @@ import { createJmapFiles } from './files'
 import { createJmapSieve } from './sieve'
 import { createJmapMail } from './mail'
 import { createJmapQuota } from './quota'
-import { Cap } from './client/types/core'
+import { createJmapWebPush } from './webPush'
+import { Cap, type JmapSession } from './client/types/core'
+
+function vapidKey(session: JmapSession): string | null {
+  const vapid = session.capabilities[Cap.webpushVapid] as
+    { applicationServerKey: string } | undefined
+  return vapid?.applicationServerKey ?? null
+}
 
 async function buildConnection(
   sessionUrl: string,
@@ -62,8 +73,11 @@ async function buildConnection(
     quota: capabilities.quota ? createJmapQuota(transport, remoteAccountId) : null,
     push: {
       eventSourceUrl: resolved.eventSourceUrl,
-      credentials: creds,
+      // Through the account's own fetch rather than a fixed header, so a token
+      // that expires is renewed on the reconnect instead of failing it.
+      fetch: (input, init) => authorizedFetch(creds, input, init),
     },
+    webPush: createJmapWebPush(transport, vapidKey(resolved.session)),
   }
 }
 
@@ -75,4 +89,24 @@ export const jmapProvider: Provider = {
   open(account, creds) {
     return buildConnection(account.sessionUrl, creds, account.id)
   },
+  discoveryCandidates,
+  dnsCandidates: (email) => srvCandidates(email),
+  async preferTokens(server, creds, totp) {
+    if (creds.method !== 'basic' || !creds.username) return creds
+    const tokens = await tokenLogin({
+      sessionUrl: sessionUrlFor(server),
+      username: creds.username,
+      password: creds.secret,
+      totp,
+    })
+    return tokens ?? creds
+  },
+  async remoteAccountId(server, creds) {
+    return primaryMailAccount((await fetchSession(sessionUrlFor(server), creds)).session)
+  },
+  oauthLogin({ server, ...rest }) {
+    return oauthRedirectLogin({ sessionUrl: sessionUrlFor(server), ...rest })
+  },
+  offersBrowserOAuth,
+  onCredentialsRotated: onRefreshTokenRotated,
 }

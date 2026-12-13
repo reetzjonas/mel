@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react'
-import type { AuthMethod } from '../../domain/account'
-import {
-  discoveryCandidates,
-  sessionUrlFor,
-  srvCandidates,
-} from '../../providers/jmap/client/session'
+import { TotpRequired, type AuthMethod } from '../../domain/account'
 import { t } from '../../lib/i18n'
-import { TotpRequired } from '../../providers/jmap/client/auth'
-import { addAccount, NoServerFound } from '../../services/accounts'
+import {
+  addAccount,
+  addAccountWithOAuth,
+  dnsLoginCandidates,
+  loginCandidates,
+  NoServerFound,
+  offersBrowserOAuth,
+} from '../../services/accounts'
 import { Icon } from '../../ui/Icon'
 import { Select } from '../../ui/Select'
 import { inputClass, primaryButtonClass, secondaryButtonClass } from '../../ui/styles'
 import { TotpField } from './ReauthPrompt'
-import { offersBrowserOAuth, oauthRedirectLogin } from '../../providers/jmap/client/oauthRedirect'
 
 /** Just the host, so the error names servers rather than full well-known URLs. */
 function hostOf(url: string): string {
@@ -106,20 +106,20 @@ export function AddAccountForm({ onDone }: { onDone: (accountId: string) => void
       void connectWithOAuth(oauthServer, clientId.trim() || undefined)
       return
     }
-    void connect(manualServer.trim() ? [manualServer.trim()] : discoveryCandidates(email))
+    void connect(manualServer.trim() ? [manualServer.trim()] : loginCandidates(email))
   }
 
   async function connectWithOAuth(server: string, oauthClientId?: string) {
     setBusy(true)
     setError(null)
     try {
-      const sessionUrl = sessionUrlFor(server)
-      const creds = await oauthRedirectLogin({
-        sessionUrl,
-        username: directOAuth ? undefined : email.trim() || undefined,
-        clientId: oauthClientId,
-      })
-      onDone(await addAccount([sessionUrl], creds))
+      onDone(
+        await addAccountWithOAuth({
+          server,
+          username: directOAuth ? undefined : email.trim() || undefined,
+          clientId: oauthClientId,
+        }),
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : t('login.failed'))
     } finally {
@@ -132,7 +132,7 @@ export function AddAccountForm({ onDone }: { onDone: (accountId: string) => void
     setBusy(true)
     setError(null)
     try {
-      const found = await srvCandidates(email)
+      const found = await dnsLoginCandidates(email)
       if (!found.length) {
         setError(t('login.noSrvRecord'))
         return

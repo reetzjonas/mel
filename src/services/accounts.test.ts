@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Account, Credentials } from '../domain/account'
+import { TotpRequired, type Account, type Credentials } from '../domain/account'
 import { JmapError } from '../providers/jmap/client/transport'
 import { db } from '../storage/db'
 import { openEnvelope, sealPlain } from '../storage/envelope'
-import { TotpRequired } from '../providers/jmap/client/auth'
 import {
   NoServerFound,
   addAccount,
@@ -29,14 +28,23 @@ const attempts: string[] = []
 let connectTo: (server: string) => Promise<{ account: Account }> = (server) =>
   Promise.resolve({ account: { id: 'x', label: server } as Account })
 
-vi.mock('../providers/registry', () => ({
-  providerFor: () => ({
-    connect: (server: string, _creds: Credentials, localId: string) => {
-      attempts.push(server)
-      return connectTo(server).then((c) => ({ ...c, account: { ...c.account, id: localId } }))
-    },
-  }),
-}))
+/** What the server's own sign-in page hands back. */
+let oauthAnswer: () => Promise<Credentials> = () => Promise.reject(new Error('no OAuth here'))
+
+vi.mock('../providers/registry', async () => {
+  // The JMAP provider's own login steps, running over the client mocks below.
+  const { jmapProvider } = await import('../providers/jmap')
+  return {
+    providerFor: () => ({
+      ...jmapProvider,
+      connect: (server: string, _creds: Credentials, localId: string) => {
+        attempts.push(server)
+        return connectTo(server).then((c) => ({ ...c, account: { ...c.account, id: localId } }))
+      },
+      oauthLogin: () => oauthAnswer(),
+    }),
+  }
+})
 
 /** What the server's token login answers; null is a server without one. */
 let tokenLoginAnswer: (password: string, totp?: string) => Promise<Credentials | null> = () =>
@@ -330,7 +338,10 @@ describe('signing in with a token instead of a stored password', () => {
     const expired = { ...tokens, secret: 'expired' }
     await seedAccount(expired)
     authenticatedMailAccount = 'remote-bob'
-    await expect(reauthenticateWithOAuth(MINE, tokens)).rejects.toMatchObject({ kind: 'auth' })
+    oauthAnswer = () => Promise.resolve(tokens)
+    await expect(
+      reauthenticateWithOAuth(MINE, { server: 'https://mail.example.test/.well-known/jmap' }),
+    ).rejects.toMatchObject({ kind: 'auth' })
     expect(await stored()).toEqual(expired)
     expect(order).not.toContain('startScheduler')
   })

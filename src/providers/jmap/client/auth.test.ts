@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Credentials } from '../../../domain/account'
+import { TotpRequired, type Credentials } from '../../../domain/account'
 import {
-  TotpRequired,
   authorization,
   authorizedFetch,
   forgetAccessTokens,

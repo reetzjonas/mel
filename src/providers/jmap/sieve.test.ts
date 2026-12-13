@@ -174,7 +174,7 @@ describe('saving', () => {
     expect(sent[0]!.methodCalls[0]![1]).not.toHaveProperty('onSuccessActivateScript')
   })
 
-  it('reports a script the server would not parse, as permanent', async () => {
+  it('reports a script the server would not parse under its RFC name, as permanent', async () => {
     const { provider } = serverAnswering({
       'SieveScript/set': {
         notCreated: { s0: { type: 'invalidScript', description: 'line 1' } },
@@ -184,7 +184,7 @@ describe('saving', () => {
     const { id, failure } = await provider.saveScript({ name: 'x', content: 'bogus' })
 
     expect(id).toBeNull()
-    expect(failure).toMatchObject({ type: 'invalidScript', permanent: true })
+    expect(failure).toMatchObject({ type: 'invalidSieve', description: 'line 1', permanent: true })
   })
 })
 
@@ -205,7 +205,7 @@ describe('activating and removing', () => {
     expect(sent[0]!.methodCalls[0]![1]).toMatchObject({ onSuccessActivateScript: 's1' })
   })
 
-  it('passes on the refusal to delete the active script', async () => {
+  it('passes on the refusal to delete the active script under its RFC name', async () => {
     const { provider } = serverAnswering({
       'SieveScript/set': {
         notDestroyed: { s1: { type: 'scriptIsActive', description: 'Deactivate first.' } },
@@ -214,8 +214,7 @@ describe('activating and removing', () => {
 
     const failure = await provider.destroyScript('s1')
 
-    expect(failure).toMatchObject({ type: 'scriptIsActive', permanent: true })
-    expect(failure && isActiveScript(failure)).toBe(true)
+    expect(failure).toMatchObject({ type: 'sieveIsActive', permanent: true })
   })
 
   it('says nothing when the server took it', async () => {

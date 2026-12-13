@@ -1,6 +1,5 @@
 import type { Account, Credentials } from '../domain/account'
-import { onRefreshTokenRotated } from '../providers/jmap/client/auth'
-import { providerFor } from '../providers/registry'
+import { onCredentialsRotated, providerFor } from '../providers/registry'
 import type { ProviderConnection } from '../providers/types'
 import { db } from '../storage/db'
 import { openEnvelope, sealPlain } from '../storage/envelope'
@@ -11,7 +10,7 @@ const cache = new Map<string, Promise<ProviderConnection>>()
  * A renewal that came with a new refresh token: store it in place of the old
  * one, or the next start presents a token the server has retired.
  */
-onRefreshTokenRotated((previous, credentials) => {
+onCredentialsRotated((previous, credentials) => {
   void (async () => {
     for (const row of await db.accounts.toArray()) {
       const stored = openEnvelope(row.payload)

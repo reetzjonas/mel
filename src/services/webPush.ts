@@ -1,9 +1,6 @@
-import { Batch } from '../providers/jmap/client/request'
-import { createTransport } from '../providers/jmap/client/transport'
-import { fetchSession } from '../providers/jmap/client/session'
-import { Cap, type GetResponse, type SetResponse } from '../providers/jmap/client/types/core'
+import type { WebPushProvider } from '../providers/types'
 import { db } from '../storage/db'
-import { connectionFor, storedAccount } from '../sync/connections'
+import { connectionFor } from '../sync/connections'
 
 /**
  * Web Push via JMAP PushSubscription (RFC 8620 §7.2) + VAPID (RFC 9749):
@@ -42,15 +39,10 @@ function b64url(buf: ArrayBuffer): string {
     .replace(/=+$/, '')
 }
 
-async function transportFor(accountId: string) {
-  const { account, credentials } = await storedAccount(accountId)
-  const resolved = await fetchSession(account.sessionUrl, credentials)
-  const vapid = resolved.session.capabilities[Cap.webpushVapid] as
-    { applicationServerKey: string } | undefined
-  return {
-    transport: createTransport(resolved.apiUrl, credentials),
-    applicationServerKey: vapid?.applicationServerKey ?? null,
-  }
+async function pushProvider(accountId: string): Promise<WebPushProvider> {
+  const push = (await connectionFor(accountId)).webPush
+  if (!push) throw new Error('Server offers no push subscriptions')
+  return push
 }
 
 export async function webPushSupported(accountId: string): Promise<boolean> {
@@ -67,7 +59,8 @@ export async function isSubscribed(): Promise<boolean> {
 
 export async function enableWebPush(accountId: string): Promise<void> {
   const reg = await navigator.serviceWorker.ready
-  const { transport, applicationServerKey } = await transportFor(accountId)
+  const push = await pushProvider(accountId)
+  const applicationServerKey = push.applicationServerKey
   if (!applicationServerKey) throw new Error('Server has no VAPID key (RFC 9749)')
 
   const sub = await reg.pushManager.subscribe({
@@ -95,31 +88,15 @@ export async function enableWebPush(accountId: string): Promise<void> {
     }
   })
 
-  const b = new Batch(transport, [Cap.core])
-  const create = b.call<SetResponse<{ id: string }>>('PushSubscription/set', {
-    create: {
-      p0: {
-        deviceClientId: deviceClientId(),
-        types: PUSH_TYPES,
-        url: sub.endpoint,
-        keys: { p256dh: b64url(p256dh), auth: b64url(auth) },
-      },
-    },
+  await push.create({
+    deviceClientId: deviceClientId(),
+    types: PUSH_TYPES,
+    url: sub.endpoint,
+    keys: { p256dh: b64url(p256dh), auth: b64url(auth) },
   })
-  await b.send()
-  if (!create.result.created?.['p0']) {
-    const err = create.result.notCreated?.['p0']
-    throw new Error(err?.description ?? err?.type ?? 'PushSubscription rejected')
-  }
 
   const { id, code } = await verification
-  const b2 = new Batch(transport, [Cap.core])
-  const upd = b2.call<SetResponse<unknown>>('PushSubscription/set', {
-    update: { [id]: { verificationCode: code } },
-  })
-  await b2.send()
-  const err = upd.result.notUpdated?.[id]
-  if (err) throw new Error(err.description ?? err.type)
+  await push.verify(id, code)
 }
 
 /** How far ahead a refresh asks the subscription to live; servers cap it. */
@@ -141,23 +118,17 @@ const EXPIRY_ASK_MS = 30 * 24 * 60 * 60 * 1000
  */
 export async function refreshPushSubscription(accountId: string): Promise<void> {
   if (!(await isSubscribed())) return
-  const { transport } = await transportFor(accountId)
-  const b = new Batch(transport, [Cap.core])
-  const get = b.call<GetResponse<{ id: string; deviceClientId: string }>>('PushSubscription/get', {
-    ids: null,
-  })
-  await b.send()
-  const mine = get.result.list.filter((s) => s.deviceClientId === deviceClientId())
+  const push = await pushProvider(accountId)
+  const mine = (await push.list()).filter((s) => s.deviceClientId === deviceClientId())
   if (!mine.length) {
     await enableWebPush(accountId)
     return
   }
   const expires = new Date(Date.now() + EXPIRY_ASK_MS).toISOString().replace(/\.\d{3}Z$/, 'Z')
-  const b2 = new Batch(transport, [Cap.core])
-  b2.call('PushSubscription/set', {
-    update: Object.fromEntries(mine.map((s) => [s.id, { types: PUSH_TYPES, expires }])),
-  })
-  await b2.send()
+  await push.update(
+    mine.map((s) => s.id),
+    { types: PUSH_TYPES, expires },
+  )
 }
 
 /**
@@ -184,19 +155,9 @@ export async function disableWebPush(accountId: string): Promise<void> {
   const reg = await navigator.serviceWorker.getRegistration()
   const sub = await reg?.pushManager.getSubscription()
   try {
-    const { transport } = await transportFor(accountId)
-    const b = new Batch(transport, [Cap.core])
-    const get = b.call<GetResponse<{ id: string; deviceClientId: string }>>(
-      'PushSubscription/get',
-      { ids: null },
-    )
-    await b.send()
-    const mine = get.result.list.filter((s) => s.deviceClientId === deviceClientId())
-    if (mine.length) {
-      const b2 = new Batch(transport, [Cap.core])
-      b2.call('PushSubscription/set', { destroy: mine.map((s) => s.id) })
-      await b2.send()
-    }
+    const push = await pushProvider(accountId)
+    const mine = (await push.list()).filter((s) => s.deviceClientId === deviceClientId())
+    if (mine.length) await push.destroy(mine.map((s) => s.id))
   } finally {
     await sub?.unsubscribe()
   }

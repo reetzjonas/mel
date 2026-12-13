@@ -50,12 +50,18 @@ const open = vi.fn((stored: Account): Promise<ProviderConnection> =>
     sieve: null,
     quota: null,
     push: null,
+    webPush: null,
   }),
 )
 
-vi.mock('../providers/registry', () => ({
-  providerFor: () => ({ kind: 'jmap', open, connect: vi.fn() }),
-}))
+vi.mock('../providers/registry', async () => {
+  // Renewals come from the real JMAP token handling, as in the app.
+  const { onRefreshTokenRotated } = await import('../providers/jmap/client/auth')
+  return {
+    providerFor: () => ({ kind: 'jmap', open, connect: vi.fn() }),
+    onCredentialsRotated: onRefreshTokenRotated,
+  }
+})
 
 const storedCapabilities = async () => (await storedAccount(ACCOUNT_ID)).account.capabilities
 

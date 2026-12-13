@@ -151,7 +151,7 @@ describe('live updates over the push pipe', () => {
     connectionFails = null
     push = {
       eventSourceUrl: 'https://jmap.test/events?types={types}&closeafter={closeafter}&ping={ping}',
-      credentials: { method: 'basic', username: 'alice', secret: 'pw' },
+      fetch: () => Promise.reject(new Error('the stream is faked; nothing fetches')),
     }
   })
   afterEach(async () => {

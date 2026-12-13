@@ -55,3 +55,11 @@ export interface Account {
   /** Whether at-rest encryption is enabled for this account's data. */
   encrypted: boolean
 }
+
+/** The server wants a one-time code as well; ask for it and log in again. */
+export class TotpRequired extends Error {
+  constructor() {
+    super('TOTP code required')
+    this.name = 'TotpRequired'
+  }
+}

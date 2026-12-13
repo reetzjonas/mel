@@ -45,7 +45,7 @@ describe('classifying what the server refused', () => {
     // The server's own message carries the line number, which is the only
     // thing that makes an editor usable — so it is passed through as-is.
     saveFailure = {
-      type: 'invalidScript',
+      type: 'invalidSieve',
       description: 'Expected token at line 1.',
       permanent: true,
     }
@@ -57,12 +57,10 @@ describe('classifying what the server refused', () => {
     })
   })
 
-  it('recognises the refusal to delete the active script under either name', async () => {
-    // RFC 9661 registers sieveIsActive; Stalwart says scriptIsActive.
-    for (const type of ['sieveIsActive', 'scriptIsActive']) {
-      destroyFailure = { type, description: 'Deactivate first.', permanent: true }
-      expect((await deleteScript('acc', 's1')).blocker).toBe('active')
-    }
+  it('recognises the refusal to delete the active script', async () => {
+    // The provider reports it under the RFC 9661 name whatever the server says.
+    destroyFailure = { type: 'sieveIsActive', description: 'Deactivate first.', permanent: true }
+    expect((await deleteScript('acc', 's1')).blocker).toBe('active')
   })
 
   it('leaves anything else as a plain failure', async () => {
