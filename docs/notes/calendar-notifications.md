@@ -12,7 +12,7 @@ sign-out with the rest) and shows them behind the bell in the calendar toolbar.
 | Sync + dismiss        | `syncEventNotifications`, `dismissEventNotifications` (same file) |
 | Local mirror          | Dexie v9, `eventNotifications`; wired in `sync/engine.ts`         |
 | Dismiss               | `src/services/eventNotifications.ts`                              |
-| Text                  | `features/calendar/notificationText.ts`, `tf()` in `lib/i18n.ts`  |
+| Text                  | `features/calendar/notificationText.ts`, `lib/i18n/index.ts` (`tf`) |
 | UI                    | `NotificationsDialog.tsx`, the bell in `routes/calendar.tsx`      |
 
 ## What Stalwart sends (0.16)

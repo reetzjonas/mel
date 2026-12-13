@@ -74,7 +74,7 @@ handling exists is worse for the user than not claiming it.
 ## Manifest labels are English
 
 A manifest is one static file written at build time. It has nowhere to carry
-the translations `src/lib/i18n.ts` picks between at runtime, and the format has
+the translations `src/lib/i18n/index.ts` picks between at runtime, and the format has
 no localization of its own, so the shortcut names stay English.
 
 ## Manifest images: bitmaps, at the size they claim

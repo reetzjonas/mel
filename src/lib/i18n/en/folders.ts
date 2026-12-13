@@ -1,0 +1,22 @@
+export const folders = {
+  'folder.new': 'New folder',
+  'folder.newSub': 'New subfolder',
+  'folder.rename': 'Rename',
+  'folder.move': 'Move to…',
+  'folder.moveTitle': 'Move',
+  'folder.moveTop': 'Top level',
+  'folder.moveNowhere': 'There is nowhere else to put this folder.',
+  'folder.delete': 'Delete folder',
+  'folder.deleteConfirm': 'Delete this folder?',
+  'folder.deleteChildren': 'Its subfolders are deleted with it',
+  'folder.deleteEmails':
+    'It still holds mail. Messages that exist only here are deleted for good; messages filed elsewhere as well simply lose this folder',
+  'folder.deleteFailed': 'Folder could not be deleted',
+  'folder.menu': 'Folder actions',
+  'folder.list': 'Folders',
+  'folder.switch': 'switch folder',
+  'folder.closeList': 'Close folder list',
+  'folder.create': 'Create',
+  'folder.save': 'Save',
+  'folder.cancel': 'Cancel',
+}

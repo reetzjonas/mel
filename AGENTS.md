@@ -3,12 +3,12 @@
 Backend-less JMAP webmail as a PWA (mail + contacts + calendar + files + notes), all data in
 IndexedDB, optionally encrypted behind a passphrase. React 19 + TS strict + Vite 8,
 Tailwind 4, TanStack Router, Dexie 4 (liveQuery = read model), Zustand for UI state.
-UI language: **English by default plus German** via `src/lib/i18n.ts` — never
+UI language: **English by default plus German** via `src/lib/i18n/` — never
 hardcode strings (user's rule). Approved overall plan:
 `/home/joreetz/.claude/plans/ich-will-eine-pwa-hidden-ripple.md`.
 
 Documentation and code comments are English; the German translation lives only in
-`src/lib/i18n.ts`.
+`src/lib/i18n/de/`.
 
 ## Status (all 6 phases done, committed, main)
 

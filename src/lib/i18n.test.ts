@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-// Vite hands the module over as text; node:fs would need Node types this
-// DOM project deliberately does not pull into src.
-import i18nSource from './i18n.ts?raw'
+import * as german from './i18n/de'
+import * as english from './i18n/en'
 
 /** Load i18n afresh: the locale is resolved once, at module load. */
 async function loadWith(language: string, stored?: string) {
@@ -52,32 +51,13 @@ describe('looking a string up', () => {
   })
 })
 
-/*
- * Read off the source rather than the module, because neither table is
- * exported — and exporting them to be testable would add a seam the app
- * never uses. The invariant is worth the unusual approach: the German table
- * is typed as a *partial* record, so a key misspelled there is accepted by
- * the compiler, never looked up, and leaves the string quietly in English
- * while the table claims otherwise.
- */
-function keysOf(block: string): string[] {
-  return [...block.matchAll(/^ {2}'([^']+)':/gm)].map((m) => m[1]!)
-}
-
 describe('the translation tables themselves', () => {
-  it('has no German entry for a key that does not exist', () => {
-    const source = i18nSource
-    const germanAt = source.indexOf('const de: Partial<Record<MsgKey, string>>')
-    expect(germanAt).toBeGreaterThan(0)
-
-    const english = new Set(keysOf(source.slice(0, germanAt)))
-    const orphans = keysOf(source.slice(germanAt)).filter((k) => !english.has(k))
-
-    expect(orphans).toEqual([])
+  it('has exactly the same keys in German and English', () => {
+    const keys = (areas: Record<string, object>) => Object.values(areas).flatMap(Object.keys).sort()
+    expect(keys(german)).toEqual(keys(english))
   })
 
   it('translates the strings a German speaker meets first', async () => {
-    // Not every string has to be translated, but the ones on the way in do.
     const { t } = await loadWith('de-DE')
     for (const [key, english] of [
       ['login.connect', 'Connect'],
