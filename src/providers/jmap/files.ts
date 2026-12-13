@@ -1,36 +1,15 @@
 import type { FileNode } from '../../domain/file'
-import type { FilesProvider, NewFile, NodeEdit, SetFailure } from '../types'
+import type { FilesProvider, NewFile, NodeEdit } from '../types'
 import { Batch } from './client/request'
+import { PERMANENT_SET_ERRORS, toSetFailure } from './client/errors'
 import type { Transport } from './client/transport'
-import {
-  Cap,
-  type GetResponse,
-  type QueryResponse,
-  type SetError,
-  type SetResponse,
-} from './client/types/core'
+import { Cap, type GetResponse, type QueryResponse, type SetResponse } from './client/types/core'
 import { syncCollection } from './collectionSync'
 import { toFileNode, type JmapFileNode } from './mappers/files'
 
 const USING = [Cap.core, Cap.filenode]
 
-const PERMANENT = new Set([
-  'invalidProperties',
-  'invalidPatch',
-  'notFound',
-  'forbidden',
-  'overQuota',
-  'alreadyExists',
-  'nodeHasChildren',
-])
-
-function toFailure(e: SetError | undefined): SetFailure {
-  return {
-    type: e?.type ?? 'serverFail',
-    description: e?.description,
-    permanent: e ? PERMANENT.has(e.type) : false,
-  }
-}
+const PERMANENT = new Set([...PERMANENT_SET_ERRORS, 'alreadyExists', 'nodeHasChildren'])
 
 export function createJmapFiles(
   transport: Transport,
@@ -111,7 +90,7 @@ export function createJmapFiles(
       await b.send()
       const created = s.result.created?.['d0']
       if (created) return { id: created.id, failure: null }
-      return { id: null, failure: toFailure(s.result.notCreated?.['d0']) }
+      return { id: null, failure: toSetFailure(s.result.notCreated?.['d0'], PERMANENT) }
     },
 
     async createFile(file: NewFile) {
@@ -132,7 +111,7 @@ export function createJmapFiles(
       await b.send()
       const created = s.result.created?.['f0']
       if (created) return { id: created.id, failure: null }
-      return { id: null, failure: toFailure(s.result.notCreated?.['f0']) }
+      return { id: null, failure: toSetFailure(s.result.notCreated?.['f0'], PERMANENT) }
     },
 
     async writeFileContent(id, data, type) {
@@ -144,7 +123,7 @@ export function createJmapFiles(
       })
       await b.send()
       const err = s.result.notUpdated?.[id]
-      return err ? toFailure(err) : null
+      return err ? toSetFailure(err, PERMANENT) : null
     },
 
     async editNode(id: string, edit: NodeEdit) {
@@ -155,7 +134,7 @@ export function createJmapFiles(
       })
       await b.send()
       const err = s.result.notUpdated?.[id]
-      return err ? toFailure(err) : null
+      return err ? toSetFailure(err, PERMANENT) : null
     },
 
     /**
@@ -171,7 +150,7 @@ export function createJmapFiles(
       const s = b.call<SetResponse<unknown>>('FileNode/set', { accountId, destroy: ids })
       await b.send()
       const errs = Object.values(s.result.notDestroyed ?? {})
-      return errs.length ? toFailure(errs[0]) : null
+      return errs.length ? toSetFailure(errs[0], PERMANENT) : null
     },
 
     async readFile(node: FileNode): Promise<Blob | null> {

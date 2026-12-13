@@ -1,4 +1,5 @@
-import type { JmapProblem } from './types/core'
+import type { SetFailure } from '../../types'
+import type { JmapProblem, SetError } from './types/core'
 
 export type JmapErrorKind = 'auth' | 'network' | 'server' | 'protocol' | 'ratelimit'
 
@@ -55,4 +56,32 @@ export async function toError(res: Response): Promise<JmapError> {
     return new JmapError(msg, 'ratelimit', problem, res.status, retryAfterMs ?? 30_000)
   if (res.status >= 500) return new JmapError(msg, 'server', problem, res.status)
   return new JmapError(msg, 'protocol', problem, res.status)
+}
+
+/**
+ * Set-error types no retry can fix: the request itself is wrong, and sending
+ * it again sends the same thing. Each object type adds its own on top.
+ */
+export const PERMANENT_SET_ERRORS: ReadonlySet<string> = new Set([
+  'invalidProperties',
+  'invalidPatch',
+  'notFound',
+  'forbidden',
+  'overQuota',
+])
+
+/**
+ * A /set method's error as the failure the outbox acts on. A missing error
+ * (the id is in neither the success nor the failure map) counts as a server
+ * fault, which is worth retrying.
+ */
+export function toSetFailure(
+  e: SetError | undefined,
+  permanent: ReadonlySet<string> = PERMANENT_SET_ERRORS,
+): SetFailure {
+  return {
+    type: e?.type ?? 'serverFail',
+    description: e?.description,
+    permanent: e ? permanent.has(e.type) : false,
+  }
 }
