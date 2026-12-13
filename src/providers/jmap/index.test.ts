@@ -136,15 +136,23 @@ describe('opening a connection to a JMAP server', () => {
     expect(bearer.account.label).toBe('a1')
   })
 
-  it('carries the push endpoint and the credentials it needs', async () => {
+  it('carries the push endpoint and a fetch that authenticates itself', async () => {
     // The EventSource connection is opened outside the transport and has to
     // authenticate itself.
     const conn = await jmapProvider.connect('https://example.test', creds, 'local-1')
-
-    expect(conn.push).toEqual({
-      eventSourceUrl: 'https://jmap.test/events',
-      credentials: creds,
+    const sent: Array<RequestInit | undefined> = []
+    vi.stubGlobal('fetch', (_input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(init)
+      return Promise.resolve(new Response(null, { status: 200 }))
     })
+
+    await conn.push?.fetch('https://jmap.test/events')
+    vi.unstubAllGlobals()
+
+    expect(conn.push?.eventSourceUrl).toBe('https://jmap.test/events')
+    expect(new Headers(sent[0]?.headers).get('Authorization')).toBe(
+      `Basic ${btoa('alice@example.test:pw')}`,
+    )
   })
 })
 

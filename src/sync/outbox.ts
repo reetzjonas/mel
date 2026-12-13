@@ -1,8 +1,7 @@
 import type { CalendarEvent, ParticipationStatus } from '../domain/calendar'
 import type { Contact } from '../domain/contact'
 import type { OutgoingEmail } from '../domain/identity'
-import { JmapError } from '../providers/jmap/client/transport'
-import type { ProviderConnection } from '../providers/types'
+import { ProviderError, type ProviderConnection } from '../providers/types'
 import type { SyncedField } from '../services/settings'
 import { db } from '../storage/db'
 import { openEnvelope, sealPlain } from '../storage/envelope'
@@ -211,7 +210,7 @@ async function drain(accountId: string): Promise<void> {
         await execute(accountId, openEnvelope(row.payload) as OutboxAction)
         await db.outbox.delete(row.seq!)
       } catch (e) {
-        const transient = e instanceof JmapError ? e.transient : !isPermanent(e)
+        const transient = e instanceof ProviderError ? e.transient : !isPermanent(e)
         if (transient) {
           const attempts = row.attempts + 1
           const backoff = Math.min(BASE_BACKOFF_MS * 2 ** attempts, MAX_BACKOFF_MS)
@@ -260,7 +259,7 @@ function isPermanent(e: unknown): boolean {
 function reasonOf(e: unknown): string {
   const tagged = (e as { reason?: string } | null)?.reason
   if (tagged) return tagged
-  if (e instanceof JmapError) return e.status ? `${e.kind} ${e.status}` : e.kind
+  if (e instanceof ProviderError) return e.status ? `${e.kind} ${e.status}` : e.kind
   return 'error'
 }
 

@@ -36,6 +36,36 @@ export class CannotCalculateChanges extends Error {
   }
 }
 
+export type ProviderErrorKind = 'auth' | 'network' | 'server' | 'protocol' | 'ratelimit'
+
+/**
+ * A request the server did not answer the way it should have, in the coarse
+ * taxonomy the sync engine acts on. Providers throw it (or a subclass that
+ * carries their protocol's own detail); everything above them reads only this.
+ */
+export class ProviderError extends Error {
+  readonly kind: ProviderErrorKind
+  readonly status?: number
+  /** Retry-After in ms, when the server sent one. */
+  readonly retryAfterMs?: number
+
+  constructor(
+    message: string,
+    kind: ProviderErrorKind,
+    detail: { status?: number; retryAfterMs?: number } = {},
+  ) {
+    super(message)
+    this.name = 'ProviderError'
+    this.kind = kind
+    this.status = detail.status
+    this.retryAfterMs = detail.retryAfterMs
+  }
+
+  get transient(): boolean {
+    return this.kind === 'network' || this.kind === 'server' || this.kind === 'ratelimit'
+  }
+}
+
 export interface SetFailure {
   type: string
   description?: string
@@ -230,6 +260,14 @@ export interface FilesProvider {
   downloadHref(node: FileNode): string | null
 }
 
+/**
+ * The failure types a SieveProvider reports for a script the server will not
+ * parse and for deleting the script that is active — the RFC 9661 names,
+ * whatever the server itself calls them.
+ */
+export const SIEVE_INVALID = 'invalidSieve'
+export const SIEVE_IS_ACTIVE = 'sieveIsActive'
+
 export interface SieveScriptEdit {
   /** Omitted to create a new script. */
   id?: string
@@ -263,9 +301,39 @@ export interface QuotaProvider {
   storage(): Promise<StorageQuota | null>
 }
 
+export interface PushSubscriptionRow {
+  id: string
+  deviceClientId: string
+}
+
+export interface NewPushSubscription {
+  deviceClientId: string
+  types: string[]
+  url: string
+  keys: { p256dh: string; auth: string }
+}
+
+/**
+ * Web Push sent by the server itself (RFC 8620 §7.2 PushSubscription, with the
+ * VAPID key of RFC 9749) — no app backend involved.
+ */
+export interface WebPushProvider {
+  /** The key the browser subscribes with; null when the server offers none. */
+  applicationServerKey: string | null
+  /** This account's subscriptions on every device. */
+  list(): Promise<PushSubscriptionRow[]>
+  /** Register one; the server then sends a verification through it. Throws when refused. */
+  create(subscription: NewPushSubscription): Promise<void>
+  /** Confirm one with the code its verification push carried. Throws when refused. */
+  verify(id: string, code: string): Promise<void>
+  update(ids: string[], change: { types: string[]; expires: string }): Promise<void>
+  destroy(ids: string[]): Promise<void>
+}
+
 export interface PushInfo {
   eventSourceUrl: string
-  credentials: Credentials
+  /** fetch with the account's authorisation, renewed as needed — for the event stream. */
+  fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 }
 
 export interface ProviderConnection {
@@ -278,12 +346,46 @@ export interface ProviderConnection {
   sieve: SieveProvider | null
   quota: QuotaProvider | null
   push: PushInfo | null
+  webPush: WebPushProvider | null
 }
 
+export interface OAuthLogin {
+  /** A host name or the server's own address. */
+  server: string
+  username?: string
+  clientId?: string
+  signal?: AbortSignal
+}
+
+/**
+ * Everywhere `server` is taken below, a bare host name and the address a
+ * stored account remembers (`Account.sessionUrl`) both work.
+ */
 export interface Provider {
   kind: Account['provider']
   /** Validate credentials against a server and derive the account object. */
   connect(server: string, creds: Credentials, localId: string): Promise<ProviderConnection>
   /** Re-open a connection for a stored account. */
   open(account: Account, creds: Credentials): Promise<ProviderConnection>
+  /** Where a server for this email address conventionally lives, most likely first. */
+  discoveryCandidates(email: string): string[]
+  /** The servers the address's domain names in DNS; asks a public resolver, so opt-in only. */
+  dnsCandidates(email: string): Promise<string[]>
+  /**
+   * A password traded for a refresh token where the server offers a token
+   * login; the credentials unchanged otherwise. Throws `TotpRequired` when the
+   * server wants a one-time code as well.
+   */
+  preferTokens(server: string, creds: Credentials, totp?: string): Promise<Credentials>
+  /** The account these credentials sign in to, or null when the server names none. */
+  remoteAccountId(server: string, creds: Credentials): Promise<string | null>
+  /** Sign in through the server's own page. Call it straight from the click: it opens a window. */
+  oauthLogin(login: OAuthLogin): Promise<Credentials>
+  /** Whether the server offers sign-in through its own page; false once `signal` aborts. */
+  offersBrowserOAuth(server: string, signal: AbortSignal): Promise<boolean>
+  /**
+   * Called when a renewal comes with new credentials (a rotated refresh token),
+   * so the stored ones can be replaced; `previous` is the secret they replace.
+   */
+  onCredentialsRotated(listener: (previous: string, creds: Credentials) => void): void
 }

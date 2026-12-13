@@ -1,15 +1,11 @@
-import type { SetFailure } from '../../types'
+import { ProviderError, type ProviderErrorKind, type SetFailure } from '../../types'
 import type { JmapProblem, SetError } from './types/core'
 
-export type JmapErrorKind = 'auth' | 'network' | 'server' | 'protocol' | 'ratelimit'
+export type JmapErrorKind = ProviderErrorKind
 
-export class JmapError extends Error {
-  /** Coarse taxonomy the sync engine acts on. */
-  readonly kind: JmapErrorKind
+/** A ProviderError that also carries the JMAP problem document, when there was one. */
+export class JmapError extends ProviderError {
   readonly problem?: JmapProblem
-  readonly status?: number
-  /** Retry-After in ms, when the server sent one. */
-  readonly retryAfterMs?: number
 
   constructor(
     message: string,
@@ -18,16 +14,9 @@ export class JmapError extends Error {
     status?: number,
     retryAfterMs?: number,
   ) {
-    super(message)
+    super(message, kind, { status, retryAfterMs })
     this.name = 'JmapError'
-    this.kind = kind
     this.problem = problem
-    this.status = status
-    this.retryAfterMs = retryAfterMs
-  }
-
-  get transient(): boolean {
-    return this.kind === 'network' || this.kind === 'server' || this.kind === 'ratelimit'
   }
 }
 

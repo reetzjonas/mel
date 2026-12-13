@@ -1,5 +1,11 @@
 import type { SieveScript } from '../../domain/sieve'
-import type { SetFailure, SieveProvider, SieveScriptEdit } from '../types'
+import {
+  SIEVE_INVALID,
+  SIEVE_IS_ACTIVE,
+  type SetFailure,
+  type SieveProvider,
+  type SieveScriptEdit,
+} from '../types'
 import { Batch } from './client/request'
 import { PERMANENT_SET_ERRORS, toSetFailure } from './client/errors'
 import type { Transport } from './client/transport'
@@ -34,6 +40,14 @@ const PERMANENT = new Set([
   ...INVALID_SCRIPT,
   ...SCRIPT_IS_ACTIVE,
 ])
+
+/** The failure under its RFC 9661 name, so callers see one name per condition. */
+function toSieveFailure(e: SetError | undefined): SetFailure {
+  const failure = toSetFailure(e, PERMANENT)
+  if (isSyntaxError(failure)) return { ...failure, type: SIEVE_INVALID }
+  if (isActiveScript(failure)) return { ...failure, type: SIEVE_IS_ACTIVE }
+  return failure
+}
 
 interface JmapSieveScript {
   id: string
@@ -119,11 +133,11 @@ export function createJmapSieve(
       const r = s.result
       if (edit.id) {
         const err = r.notUpdated?.[edit.id]
-        return { id: err ? null : edit.id, failure: err ? toSetFailure(err, PERMANENT) : null }
+        return { id: err ? null : edit.id, failure: err ? toSieveFailure(err) : null }
       }
       const created = r.created?.['s0']
       if (created) return { id: created.id, failure: null }
-      return { id: null, failure: toSetFailure(r.notCreated?.['s0'], PERMANENT) }
+      return { id: null, failure: toSieveFailure(r.notCreated?.['s0']) }
     },
 
     /** `null` turns filtering off entirely rather than switching scripts. */
@@ -135,7 +149,7 @@ export function createJmapSieve(
       })
       await b.send()
       const err = Object.values(s.result.notUpdated ?? {})[0]
-      return err ? toSetFailure(err, PERMANENT) : null
+      return err ? toSieveFailure(err) : null
     },
 
     /** Refused while the script is the active one; deactivate it first. */
@@ -144,7 +158,7 @@ export function createJmapSieve(
       const s = b.call<SetResponse<unknown>>('SieveScript/set', { accountId, destroy: [id] })
       await b.send()
       const err = s.result.notDestroyed?.[id]
-      return err ? toSetFailure(err, PERMANENT) : null
+      return err ? toSieveFailure(err) : null
     },
   }
 }

@@ -1,6 +1,4 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source'
-import { authorizedFetch } from '../providers/jmap/client/auth'
-import type { StateChange } from '../providers/jmap/client/types/core'
 import { classifyConnectionError, type ConnectionError } from '../lib/netError'
 import { db } from '../storage/db'
 import { openEnvelope } from '../storage/envelope'
@@ -161,8 +159,8 @@ async function startSse(accountId: string, ctl: Controller) {
     schedulePoll(accountId, ctl)
     return
   }
-  const credentials = conn.push.credentials
-  const url = conn.push.eventSourceUrl
+  const push = conn.push
+  const url = push.eventSourceUrl
     .replace('{types}', '*')
     .replace('{closeafter}', 'no')
     .replace('{ping}', '30')
@@ -170,9 +168,7 @@ async function startSse(accountId: string, ctl: Controller) {
   try {
     await fetchEventSource(url, {
       signal: ctl.abort.signal,
-      // Through the account's own fetch rather than a fixed header, so a token
-      // that expires is renewed on the reconnect instead of failing it.
-      fetch: (input, init) => authorizedFetch(credentials, input, init),
+      fetch: push.fetch,
       openWhenHidden: true,
       onopen: async (res) => {
         if (!res.ok) throw new Error(`SSE ${res.status}`)
@@ -192,7 +188,8 @@ async function startSse(accountId: string, ctl: Controller) {
       onmessage: (ev) => {
         if (ev.event !== 'state' || !ev.data) return
         try {
-          const change = JSON.parse(ev.data) as StateChange
+          // A StateChange (RFC 8620 §7.1); only whether anything changed matters here.
+          const change = JSON.parse(ev.data) as { changed?: unknown }
           if (change.changed) void runTick(accountId)
         } catch {
           /* malformed event */

@@ -1,4 +1,4 @@
-import type { Credentials } from '../../../domain/account'
+import { TotpRequired, type Credentials } from '../../../domain/account'
 import { t } from '../../../lib/i18n'
 import { JmapError } from './errors'
 
@@ -129,14 +129,6 @@ export async function authorizedFetch(
   // Drop it only if nobody renewed it meanwhile.
   if (held.get(creds.secret)?.header === header) held.delete(creds.secret)
   return send(await authorization(creds))
-}
-
-/** The server wants a one-time code as well; ask for it and log in again. */
-export class TotpRequired extends Error {
-  constructor() {
-    super('TOTP code required')
-    this.name = 'TotpRequired'
-  }
 }
 
 function b64url(bytes: Uint8Array): string {

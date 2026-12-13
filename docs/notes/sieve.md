@@ -102,8 +102,10 @@ does not reactivate the previous script; use Filter rules to do that explicitly.
 `invalidSieve` and `sieveIsActive`; Stalwart answers `invalidScript` and
 `scriptIsActive` for the same two conditions. A client matching only the
 registered spelling would turn a reported syntax error — the whole point of the
-editor — into an unexplained failure. `isSyntaxError` / `isActiveScript` accept
-both, and `sieve.test.ts` pins that.
+editor — into an unexplained failure. The JMAP provider accepts both and
+reports them under the RFC names (`SIEVE_INVALID`, `SIEVE_IS_ACTIVE` in
+`providers/types.ts`), so the service never sees a server's own spelling;
+`providers/jmap/sieve.test.ts` pins that.
 
 **The active script cannot be deleted**, and that refusal is worth keeping
 apart from every other failure: "switch it off first" is something the user can
