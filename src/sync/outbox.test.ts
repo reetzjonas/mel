@@ -27,6 +27,8 @@ let setEmailsImpl: SetEmails = recordAndSucceed
 const destroyedNodes: string[][] = []
 const writtenFiles: string[] = []
 let noteChildren: Array<{ id: string }> = []
+/** Holds listChildren open, so a test can call flush while a run is in progress. */
+let listChildrenGate: Promise<void> | null = null
 
 vi.mock('./connections', () => ({
   connectionFor: () =>
@@ -36,7 +38,10 @@ vi.mock('./connections', () => ({
           setEmailsImpl(updates, destroy),
       },
       files: {
-        listChildren: () => Promise.resolve(noteChildren),
+        listChildren: async () => {
+          await listChildrenGate
+          return noteChildren
+        },
         destroyNodes: (ids: string[]) => {
           destroyedNodes.push(ids)
           return Promise.resolve(null)
@@ -390,6 +395,7 @@ describe('deleting a note', () => {
     await db.outbox.clear()
     destroyedNodes.length = 0
     noteChildren = []
+    listChildrenGate = null
   })
 
   it('empties the folder before removing it', async () => {
@@ -410,6 +416,20 @@ describe('deleting a note', () => {
     await flush(ACC)
 
     expect(destroyedNodes).toEqual([['d1']])
+  })
+
+  it('makes a flush called during another one wait for it', async () => {
+    let release = () => {}
+    listChildrenGate = new Promise((resolve) => (release = resolve))
+    await enqueue(ACC, { kind: 'note.destroy', folderId: 'd1' })
+
+    const running = flush(ACC)
+    const second = flush(ACC)
+    release()
+    await second
+
+    expect(destroyedNodes).toEqual([['d1']])
+    await running
   })
 })
 
