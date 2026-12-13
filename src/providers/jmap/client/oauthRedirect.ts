@@ -41,6 +41,16 @@ function trustedUrl(value: unknown): URL {
   return url
 }
 
+export async function offersBrowserOAuth(origin: string, signal: AbortSignal): Promise<boolean> {
+  try {
+    await discover(trustedUrl(origin).origin, signal)
+    return true
+  } catch (error) {
+    if (error instanceof OAuthRedirectError || signal.aborted) return false
+    throw error
+  }
+}
+
 async function oauthRequest(
   url: string,
   failure: 'unavailable' | 'token',

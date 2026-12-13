@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { AuthMethod } from '../../domain/account'
 import {
   discoveryCandidates,
@@ -12,7 +12,7 @@ import { Icon } from '../../ui/Icon'
 import { Select } from '../../ui/Select'
 import { inputClass, primaryButtonClass, secondaryButtonClass } from '../../ui/styles'
 import { TotpField } from './ReauthPrompt'
-import { oauthRedirectLogin } from '../../providers/jmap/client/oauthRedirect'
+import { offersBrowserOAuth, oauthRedirectLogin } from '../../providers/jmap/client/oauthRedirect'
 
 /** Just the host, so the error names servers rather than full well-known URLs. */
 function hostOf(url: string): string {
@@ -24,9 +24,8 @@ function hostOf(url: string): string {
 }
 
 /**
- * One mask for every server. The email address is enough for the common case:
- * discoveryCandidates() probes the conventional hosts, and only if all of them
- * miss do the wider options (DNS lookup, manual URL) appear — see below.
+ * Offer direct OAuth when the app shares an origin with the mail server.
+ * Other servers can sign in with credentials or a manually entered OAuth server.
  */
 export function AddAccountForm({ onDone }: { onDone: (accountId: string) => void }) {
   const [email, setEmail] = useState('')
@@ -40,8 +39,30 @@ export function AddAccountForm({ onDone }: { onDone: (accountId: string) => void
   // Set once the server asked for a one-time code (TOTP) on top.
   const [needsTotp, setNeedsTotp] = useState(false)
   const [totp, setTotp] = useState('')
-  const [oauth, setOAuth] = useState(false)
+  const [view, setView] = useState<'default' | 'password' | 'manualOAuth'>('default')
+  const [localOAuth, setLocalOAuth] = useState<boolean | null>(null)
+  const [oauthServer, setOAuthServer] = useState('')
   const [clientId, setClientId] = useState('')
+  const checking = localOAuth === null && view === 'default'
+  const directOAuth = localOAuth === true && view === 'default'
+  const manualOAuth = view === 'manualOAuth'
+  const passwordForm = !checking && !directOAuth && !manualOAuth
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => {
+      controller.abort()
+      setLocalOAuth(false)
+    }, 3000)
+    void offersBrowserOAuth(window.location.origin, controller.signal).then((supported) => {
+      clearTimeout(timeout)
+      if (!controller.signal.aborted) setLocalOAuth(supported)
+    })
+    return () => {
+      clearTimeout(timeout)
+      controller.abort()
+    }
+  }, [])
 
   const credentials = () => ({
     method,
@@ -76,22 +97,27 @@ export function AddAccountForm({ onDone }: { onDone: (accountId: string) => void
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (oauth) {
-      void connectWithOAuth()
+    if (busy || checking) return
+    if (directOAuth) {
+      void connectWithOAuth(window.location.origin)
+      return
+    }
+    if (manualOAuth) {
+      void connectWithOAuth(oauthServer, clientId.trim() || undefined)
       return
     }
     void connect(manualServer.trim() ? [manualServer.trim()] : discoveryCandidates(email))
   }
 
-  async function connectWithOAuth() {
+  async function connectWithOAuth(server: string, oauthClientId?: string) {
     setBusy(true)
     setError(null)
     try {
-      const sessionUrl = sessionUrlFor(manualServer)
+      const sessionUrl = sessionUrlFor(server)
       const creds = await oauthRedirectLogin({
         sessionUrl,
-        username: email.trim() || undefined,
-        clientId: clientId.trim() || undefined,
+        username: directOAuth ? undefined : email.trim() || undefined,
+        clientId: oauthClientId,
       })
       onDone(await addAccount([sessionUrl], creds))
     } catch (err) {
@@ -130,29 +156,33 @@ export function AddAccountForm({ onDone }: { onDone: (accountId: string) => void
             <Icon name="mail" size={17} />
           </span>
           <div>
-            <h1 className="text-lg leading-tight font-semibold">{t('login.title')}</h1>
+            <h1 className="text-lg leading-tight font-semibold">
+              {t(manualOAuth ? 'login.oauth' : 'login.title')}
+            </h1>
             <p className="text-xs text-ink-subtle">{t('login.subtitle')}</p>
           </div>
         </div>
 
-        <label className="block space-y-1.5">
-          <span className="text-xs font-medium text-ink-muted">{t('login.email')}</span>
-          <input
-            className={inputClass}
-            type="email"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value)
-              setNotFound(false)
-              setNeedsTotp(false)
-            }}
-            placeholder="you@example.com"
-            autoComplete="username"
-            required={!oauth}
-          />
-        </label>
+        {passwordForm && (
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-ink-muted">{t('login.email')}</span>
+            <input
+              className={inputClass}
+              type="email"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value)
+                setNotFound(false)
+                setNeedsTotp(false)
+              }}
+              placeholder="you@example.com"
+              autoComplete="username"
+              required
+            />
+          </label>
+        )}
 
-        {!oauth && (
+        {passwordForm && (
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-ink-muted">
               {method === 'basic' ? t('login.password') : t('login.apiToken')}
@@ -168,14 +198,14 @@ export function AddAccountForm({ onDone }: { onDone: (accountId: string) => void
           </label>
         )}
 
-        {oauth && (
+        {manualOAuth && (
           <>
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-ink-muted">{t('login.server')}</span>
               <input
                 className={inputClass}
-                value={manualServer}
-                onChange={(e) => setManualServer(e.target.value)}
+                value={oauthServer}
+                onChange={(e) => setOAuthServer(e.target.value)}
                 placeholder={t('login.serverPlaceholder')}
                 required
               />
@@ -192,25 +222,28 @@ export function AddAccountForm({ onDone }: { onDone: (accountId: string) => void
           </>
         )}
 
-        {!oauth && needsTotp && <TotpField value={totp} onChange={setTotp} />}
+        {passwordForm && needsTotp && <TotpField value={totp} onChange={setTotp} />}
 
         {error && (
           <p className="rounded-control bg-danger-wash px-3 py-2 text-sm text-danger">{error}</p>
         )}
 
-        {notFound && !oauth && (
+        {passwordForm && (notFound || (localOAuth && view === 'password')) && (
           <div className="space-y-3 rounded-control bg-surface-2 p-3">
-            <p className="text-xs text-ink-muted">{t('login.notFoundHelp')}</p>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void lookupViaDns()}
-              className={`w-full ${secondaryButtonClass}`}
-            >
-              {t('login.tryDns')}
-            </button>
-            <p className="text-xs text-ink-subtle">{t('login.tryDns.privacy')}</p>
+            {notFound && (
+              <>
+                <p className="text-xs text-ink-muted">{t('login.notFoundHelp')}</p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void lookupViaDns()}
+                  className={`w-full ${secondaryButtonClass}`}
+                >
+                  {t('login.tryDns')}
+                </button>
+                <p className="text-xs text-ink-subtle">{t('login.tryDns.privacy')}</p>
+              </>
+            )}
 
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-ink-muted">{t('login.server')}</span>
@@ -232,20 +265,50 @@ export function AddAccountForm({ onDone }: { onDone: (accountId: string) => void
           </div>
         )}
 
-        <button type="submit" disabled={busy} className={`w-full ${primaryButtonClass}`}>
-          {busy ? t('login.connecting') : oauth ? t('login.oauthContinue') : t('login.connect')}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          className={`w-full ${secondaryButtonClass}`}
-          onClick={() => {
-            setOAuth(!oauth)
-            setError(null)
-          }}
-        >
-          {t(oauth ? 'login.usePassword' : 'login.oauth')}
-        </button>
+        {checking ? (
+          <p role="status" className="text-sm text-ink-muted">
+            {t('login.connecting')}
+          </p>
+        ) : (
+          <>
+            <button type="submit" disabled={busy} className={`w-full ${primaryButtonClass}`}>
+              {busy
+                ? t('login.connecting')
+                : directOAuth
+                  ? t('login.oauthDirect')
+                  : manualOAuth
+                    ? t('login.oauthContinue')
+                    : t('login.connect')}
+            </button>
+            {directOAuth && <p className="text-xs text-ink-muted">{t('login.oauthDirectHelp')}</p>}
+          </>
+        )}
+        {!checking && (
+          <button
+            type="button"
+            disabled={busy}
+            className={`w-full ${secondaryButtonClass}`}
+            onClick={() => {
+              setView(passwordForm ? 'manualOAuth' : 'password')
+              setError(null)
+            }}
+          >
+            {t(passwordForm ? 'login.oauthManual' : 'login.usePassword')}
+          </button>
+        )}
+        {localOAuth && view !== 'default' && (
+          <button
+            type="button"
+            disabled={busy}
+            className={`w-full ${secondaryButtonClass}`}
+            onClick={() => {
+              setView('default')
+              setError(null)
+            }}
+          >
+            {t('login.oauthDirect')}
+          </button>
+        )}
       </form>
     </div>
   )

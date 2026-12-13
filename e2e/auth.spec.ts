@@ -4,6 +4,88 @@ import { expect, test, type Page } from '@playwright/test'
 // Desktop-only (state-mutating, see playwright.config.ts).
 const PASSWORD = 'korrekt-pferd-batterie-alice'
 
+test('same-origin OAuth is the default, with password sign-in available separately', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL!).origin
+  await context.route('**/.well-known/oauth-authorization-server', (route) =>
+    route.fulfill({
+      json: {
+        issuer: origin,
+        authorization_endpoint: `${origin}/server-login`,
+        token_endpoint: `${origin}/auth/token`,
+        code_challenge_methods_supported: ['S256'],
+      },
+    }),
+  )
+  await context.route('**/server-login?*', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<h1>Server sign-in</h1>' }),
+  )
+  await page.goto('/mail')
+  const signIn = page.getByRole('button', { name: 'Continue to sign-in page', exact: true })
+  await expect(signIn).toBeVisible()
+  await expect(page.getByLabel('Email address')).toBeHidden()
+  await expect(page.getByLabel('Password', { exact: true })).toBeHidden()
+  await expect(page.getByLabel('Server address')).toBeHidden()
+  await expect(page.getByLabel('OAuth client ID')).toBeHidden()
+
+  await page.getByRole('button', { name: 'Use a password or API token' }).click()
+  await expect(page.getByLabel('Password', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Server address')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Look up via DNS' })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
+  await signIn.click()
+  await expect(page.getByLabel('Password', { exact: true })).toBeHidden()
+  const popupPromise = context.waitForEvent('page')
+  await signIn.click()
+  const popup = await popupPromise
+  await expect(popup.getByRole('heading', { name: 'Server sign-in' })).toBeVisible()
+  const { searchParams } = new URL(popup.url())
+  expect(searchParams.get('client_id')).toBe('mel-web')
+  expect(searchParams.get('redirect_uri')).toBe(`${origin}/oauth/callback`)
+  expect(searchParams.get('code_challenge_method')).toBe('S256')
+})
+
+test('without usable same-origin OAuth the password and manual OAuth paths remain available', async ({
+  page,
+}) => {
+  await page.route('**/.well-known/oauth-authorization-server', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<html></html>' }),
+  )
+  await page.goto('/mail')
+  await page.getByLabel('Email address').fill('alice@localhost')
+  await expect(page.getByLabel('Password', { exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Continue to sign-in page', exact: true }),
+  ).toBeHidden()
+  await page.getByRole('button', { name: 'Enter server address manually (OAuth)' }).click()
+  await expect(page.getByLabel('Server address')).toBeVisible()
+  await expect(page.getByLabel('OAuth client ID')).toBeVisible()
+  await expect(page.getByLabel('Password', { exact: true })).toBeHidden()
+  await page.getByLabel('Server address').fill('mail.example.com')
+  await page.getByRole('button', { name: 'Use a password or API token' }).click()
+  await expect(page.getByLabel('Email address')).toHaveValue('alice@localhost')
+  await expect(page.getByLabel('Server address')).toBeHidden()
+})
+
+test('DNS lookup is offered after mail server discovery fails', async ({ page }) => {
+  await page.route('https://missing.example/.well-known/jmap', (route) =>
+    route.fulfill({ status: 404 }),
+  )
+  await page.route('https://*.missing.example/.well-known/jmap', (route) =>
+    route.fulfill({ status: 404 }),
+  )
+  await page.goto('/mail')
+  const dns = page.getByRole('button', { name: 'Look up via DNS' })
+  await page.getByLabel('Email address').fill('user@missing.example')
+  await page.getByLabel('Password', { exact: true }).fill('test password')
+  await expect(dns).toBeHidden()
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(dns).toBeVisible()
+})
+
 async function login(page: Page) {
   await page.goto('/mail')
   await openServerLogin(page, 'alice@localhost', PASSWORD)
@@ -11,7 +93,7 @@ async function login(page: Page) {
 }
 
 async function openServerLogin(page: Page, user: string, password: string, secret?: string) {
-  await page.getByRole('button', { name: 'Sign in with the server', exact: true }).click()
+  await page.getByRole('button', { name: 'Enter server address manually (OAuth)' }).click()
   await page.getByPlaceholder('mail.example.com').fill('http://localhost:8080')
   await signInInPopup(page, 'Open server sign-in', user, password, secret)
 }
