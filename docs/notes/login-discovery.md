@@ -3,13 +3,20 @@
 (Where the server offers a token login, the password is traded for a refresh
 token and not stored — see `token-login.md`.)
 
-One form for every server: **email plus password**, no provider presets any more
-(Fastmail and the explicit Stalwart entry are gone). `discoveryCandidates()` guesses
+When the current origin advertises compatible OAuth endpoints, mel leads with
+**Continue to sign-in page**, without credential fields, using the built-in
+`mel-web` client ID. The probe sends no credentials and times out after three
+seconds. If discovery fails, mel shows **email plus password** instead.
+Password/API-token sign-in is also available on request. Its manual OAuth
+action opens a separate form for the server address and optional client ID.
+
+For password login, `discoveryCandidates()` guesses
 the session URL from the address — `mail.<domain>` first, then the apex, `jmap.`,
 `imap.`; for `@localhost` the dev Stalwart on `http://localhost:8080`.
-Only **once every candidate has failed** does the form reveal (a) a "look up via DNS"
-button (`srvCandidates()`, DoH against Cloudflare, resolving the `_jmap._tcp.<domain>`
-SRV record) and (b) a manual server address plus auth method.
+Only **once every candidate has failed** does the form reveal "look up via DNS"
+(`srvCandidates()`, DoH against Cloudflare, resolving the `_jmap._tcp.<domain>`
+SRV record). A manual server address and auth method are available after discovery
+fails or when switching from recognized OAuth to password/API-token login.
 **The DoH path never runs on its own** — it discloses the mail domain to a third
 party, so it happens on an explicit click only (user's rule).
 

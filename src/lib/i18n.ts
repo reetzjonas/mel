@@ -35,6 +35,10 @@ const en = {
   'login.apiToken': 'API token',
   'login.connect': 'Connect',
   'login.oauth': 'Sign in with the server',
+  'login.oauthDirect': 'Continue to sign-in page',
+  'login.oauthDirectHelp':
+    'Enter your password and, if requested, a verification code on your mail provider’s sign-in page instead of in mel.',
+  'login.oauthManual': 'Enter server address manually (OAuth)',
   'login.oauthContinue': 'Open server sign-in',
   'login.oauthClientId': 'OAuth client ID',
   'login.oauthWrongAccount': 'The server signed in to a different mail account.',
@@ -963,6 +967,10 @@ const de: Partial<Record<MsgKey, string>> = {
   'login.apiToken': 'API-Token',
   'login.connect': 'Verbinden',
   'login.oauth': 'Über den Server anmelden',
+  'login.oauthDirect': 'Weiter zur Anmeldeseite',
+  'login.oauthDirectHelp':
+    'Passwort und ggf. Einmalcode gibst du auf der Anmeldeseite deines Mailanbieters ein, nicht in mel.',
+  'login.oauthManual': 'Serveradresse manuell eingeben (OAuth)',
   'login.oauthContinue': 'Server-Anmeldung öffnen',
   'login.oauthClientId': 'OAuth-Client-ID',
   'login.oauthWrongAccount': 'Der Server hat ein anderes E-Mail-Konto angemeldet.',
