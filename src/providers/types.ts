@@ -4,6 +4,17 @@ import type { EmailBody, EmailHeader, MailFilter } from '../domain/email'
 import type { MessageMetadata } from '../domain/messageMetadata'
 import type { Identity, OutgoingEmail } from '../domain/identity'
 import type { Mailbox } from '../domain/mailbox'
+import type { Submission } from '../domain/submission'
+import type { SearchQuery } from '../domain/search'
+import type {
+  Calendar,
+  CalendarEvent,
+  EventNotification,
+  ParticipationStatus,
+} from '../domain/calendar'
+import type { FileNode } from '../domain/file'
+import type { SieveScript } from '../domain/sieve'
+import type { StorageQuota } from '../domain/quota'
 
 /**
  * The portability contract: UI and sync engine depend only on these interfaces
@@ -111,7 +122,7 @@ export interface MailProvider {
    * What became of messages sent since `after` (an ISO date), newest first;
    * null when the server cannot say.
    */
-  recentSubmissions(after: string): Promise<import('../domain/submission').Submission[] | null>
+  recentSubmissions(after: string): Promise<Submission[] | null>
   /** Persist a draft (replacing a previous autosave); returns the new draft id. */
   saveDraft(
     mail: OutgoingEmail,
@@ -120,7 +131,7 @@ export interface MailProvider {
   ): Promise<string | null>
   /** Server-side search; returns ids in relevance/date order plus snippets. */
   searchEmails(
-    filter: import('../domain/search').SearchQuery,
+    filter: SearchQuery,
     opts: QueryOptions,
   ): Promise<{
     ids: string[]
@@ -147,23 +158,19 @@ export interface CalendarEdit {
 }
 
 export interface CalendarProvider {
-  syncCalendars(sinceState?: string): Promise<SyncPage<import('../domain/calendar').Calendar>>
-  syncEvents(sinceState?: string): Promise<SyncPage<import('../domain/calendar').CalendarEvent>>
-  createEvent(
-    event: import('../domain/calendar').CalendarEvent,
-  ): Promise<{ id: string | null; failure: SetFailure | null }>
-  updateEvent(event: import('../domain/calendar').CalendarEvent): Promise<SetFailure | null>
+  syncCalendars(sinceState?: string): Promise<SyncPage<Calendar>>
+  syncEvents(sinceState?: string): Promise<SyncPage<CalendarEvent>>
+  createEvent(event: CalendarEvent): Promise<{ id: string | null; failure: SetFailure | null }>
+  updateEvent(event: CalendarEvent): Promise<SetFailure | null>
   /** Answer an invitation and let the server notify the organizer. */
   rsvp(
     eventId: string,
     participantId: string,
-    status: import('../domain/calendar').ParticipationStatus,
+    status: ParticipationStatus,
   ): Promise<SetFailure | null>
   destroyEvents(ids: string[]): Promise<SetFailure | null>
   /** Other people's changes to events we are part of, newest state first as the server keeps it. */
-  syncEventNotifications(
-    sinceState?: string,
-  ): Promise<SyncPage<import('../domain/calendar').EventNotification>>
+  syncEventNotifications(sinceState?: string): Promise<SyncPage<EventNotification>>
   /** Dismiss notifications — they are gone from the server for every client. */
   dismissEventNotifications(ids: string[]): Promise<SetFailure | null>
   editCalendar(edit: CalendarEdit): Promise<{ id: string | null; failure: SetFailure | null }>
@@ -201,9 +208,9 @@ export interface NodeEdit {
  */
 export interface FilesProvider {
   /** Full fetch when state is undefined, otherwise delta via changes. */
-  syncNodes(sinceState?: string): Promise<SyncPage<import('../domain/file').FileNode>>
+  syncNodes(sinceState?: string): Promise<SyncPage<FileNode>>
   /** Direct children of a directory; null lists the top level. */
-  listChildren(parentId: string | null): Promise<import('../domain/file').FileNode[]>
+  listChildren(parentId: string | null): Promise<FileNode[]>
   createDirectory(
     name: string,
     parentId: string | null,
@@ -216,11 +223,11 @@ export interface FilesProvider {
   /** Not recursive: a parent and its child in one call fails both. */
   destroyNodes(ids: string[]): Promise<SetFailure | null>
   /** null for a node that has no content (a directory). */
-  readFile(node: import('../domain/file').FileNode): Promise<Blob | null>
+  readFile(node: FileNode): Promise<Blob | null>
   /** Content by blob id — for a link that outlived the node it was made from. */
   readBlob(blobId: string, type: string, name: string): Promise<Blob>
   /** The URL the node's content is served from, or null for a directory. */
-  downloadHref(node: import('../domain/file').FileNode): string | null
+  downloadHref(node: FileNode): string | null
 }
 
 export interface SieveScriptEdit {
@@ -240,9 +247,9 @@ export interface SieveScriptEdit {
  * that can say whether it parses.
  */
 export interface SieveProvider {
-  listScripts(): Promise<import('../domain/sieve').SieveScript[]>
+  listScripts(): Promise<SieveScript[]>
   /** The script text, fetched on demand. */
-  readScript(script: import('../domain/sieve').SieveScript): Promise<string>
+  readScript(script: SieveScript): Promise<string>
   /** null when it parses; otherwise the server's message, naming the line. */
   validate(content: string): Promise<string | null>
   saveScript(edit: SieveScriptEdit): Promise<{ id: string | null; failure: SetFailure | null }>
@@ -253,7 +260,7 @@ export interface SieveProvider {
 
 export interface QuotaProvider {
   /** null when the server tracks no limit for this account. */
-  storage(): Promise<import('../domain/quota').StorageQuota | null>
+  storage(): Promise<StorageQuota | null>
 }
 
 export interface PushInfo {

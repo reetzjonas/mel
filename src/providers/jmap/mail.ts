@@ -3,8 +3,9 @@ import { Keyword, type EmailHeader } from '../../domain/email'
 import type { Identity } from '../../domain/identity'
 import type { Mailbox } from '../../domain/mailbox'
 import { isGroup, type SearchQuery } from '../../domain/search'
-import { type MailProvider, type SetFailure, type SetOutcome } from '../types'
+import { type MailProvider, type SetOutcome } from '../types'
 import { Batch, chunkIds } from './client/request'
+import { PERMANENT_SET_ERRORS, toSetFailure } from './client/errors'
 import type { Transport } from './client/transport'
 import {
   Cap,
@@ -34,13 +35,9 @@ const RECENT_SUBMISSIONS = 100
 /** Page size when walking a whole mailbox for a bulk selection. */
 const BULK_QUERY_PAGE = 1000
 
-/** Set-error types that will not succeed on retry. */
-const PERMANENT_SET_ERRORS = new Set([
-  'invalidProperties',
-  'invalidPatch',
-  'notFound',
-  'forbidden',
-  'overQuota',
+/** Set-error types that will not succeed on retry, beyond the common ones. */
+const PERMANENT = new Set([
+  ...PERMANENT_SET_ERRORS,
   'tooLarge',
   'singleton',
   /*
@@ -56,14 +53,6 @@ const PERMANENT_SET_ERRORS = new Set([
   'forbiddenMailFrom',
   'forbiddenFrom',
 ])
-
-function toFailure(e: SetError | undefined): SetFailure {
-  return {
-    type: e?.type ?? 'serverFail',
-    description: e?.description,
-    permanent: e ? PERMANENT_SET_ERRORS.has(e.type) : false,
-  }
-}
 
 export function jmapSearchFilter(q: SearchQuery, mailboxId?: string): EmailFilter {
   const mapped = mapQuery(q)
@@ -198,7 +187,7 @@ export function createJmapMail(
       // Best effort: the refusal is what the caller has to hear about.
       await cleanup.send().catch(() => {})
     }
-    const f = toFailure(notCreated)
+    const f = toSetFailure(notCreated, PERMANENT)
     const err = new Error(`${f.type}${f.description ? `: ${f.description}` : ''}`)
     // `reason` is what the outbox records and the queue shows: the type
     // alone, since a description can quote the addresses.
@@ -346,7 +335,7 @@ export function createJmapMail(
         outcome.updated.push(...Object.keys(r.updated ?? {}))
         outcome.destroyed.push(...(r.destroyed ?? []))
         for (const [id, err] of Object.entries({ ...r.notUpdated, ...r.notDestroyed }))
-          outcome.failed[id] = toFailure(err)
+          outcome.failed[id] = toSetFailure(err, PERMANENT)
       }
       // An id the server acknowledged in neither direction was not applied.
       // Calling that success loses the change silently while the UI shows it
@@ -410,11 +399,11 @@ export function createJmapMail(
         const created = r.created?.['m0']
         return created
           ? { id: created.id, failure: null }
-          : { id: null, failure: toFailure(r.notCreated?.['m0']) }
+          : { id: null, failure: toSetFailure(r.notCreated?.['m0'], PERMANENT) }
       }
       const key = edit.update?.id ?? edit.destroy ?? ''
       const err = r.notUpdated?.[key] ?? r.notDestroyed?.[key]
-      return { id: key, failure: err ? toFailure(err) : null }
+      return { id: key, failure: err ? toSetFailure(err, PERMANENT) : null }
     },
 
     async identities() {

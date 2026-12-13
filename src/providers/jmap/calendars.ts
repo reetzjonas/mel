@@ -7,31 +7,16 @@ import type {
   RecurrencePatch,
   RecurrenceRule,
 } from '../../domain/calendar'
-import { type CalendarProvider, type SetFailure } from '../types'
+import { type CalendarProvider } from '../types'
 import { Batch } from './client/request'
+import { toSetFailure } from './client/errors'
 import { JmapError, type Transport } from './client/transport'
-import { Cap, type SetError, type SetResponse } from './client/types/core'
+import { Cap, type SetResponse } from './client/types/core'
 import { syncCollection } from './collectionSync'
 import { toAlerts } from '../../lib/alerts'
 import { toLinks } from '../../lib/attachments'
 
 const USING = [Cap.core, Cap.calendars]
-
-const PERMANENT = new Set([
-  'invalidProperties',
-  'invalidPatch',
-  'notFound',
-  'forbidden',
-  'overQuota',
-])
-
-function toFailure(e: SetError | undefined): SetFailure {
-  return {
-    type: e?.type ?? 'serverFail',
-    description: e?.description,
-    permanent: e ? PERMANENT.has(e.type) : false,
-  }
-}
 
 interface JmapCalendar {
   id: string
@@ -363,7 +348,7 @@ export function createJmapCalendars(transport: Transport, accountId: string): Ca
       await b.send()
       const created = s.result.created?.['e0']
       if (created) return { id: created.id, failure: null }
-      return { id: null, failure: toFailure(s.result.notCreated?.['e0']) }
+      return { id: null, failure: toSetFailure(s.result.notCreated?.['e0']) }
     },
 
     async updateEvent(event) {
@@ -391,7 +376,7 @@ export function createJmapCalendars(transport: Transport, accountId: string): Ca
       })
       await b.send()
       const err = s.result.notUpdated?.[event.id]
-      return err ? toFailure(err) : null
+      return err ? toSetFailure(err) : null
     },
 
     async rsvp(eventId, participantId, status) {
@@ -405,7 +390,7 @@ export function createJmapCalendars(transport: Transport, accountId: string): Ca
       })
       await b.send()
       const err = s.result.notUpdated?.[eventId]
-      return err ? toFailure(err) : null
+      return err ? toSetFailure(err) : null
     },
 
     async syncEventNotifications(sinceState) {
@@ -455,7 +440,7 @@ export function createJmapCalendars(transport: Transport, accountId: string): Ca
       })
       await b.send()
       const errs = Object.values(s.result.notDestroyed ?? {})
-      return errs.length ? toFailure(errs[0]) : null
+      return errs.length ? toSetFailure(errs[0]) : null
     },
 
     async editCalendar(edit) {
@@ -473,11 +458,11 @@ export function createJmapCalendars(transport: Transport, accountId: string): Ca
         const created = s.result.created?.['c0']
         return created
           ? { id: created.id, failure: null }
-          : { id: null, failure: toFailure(s.result.notCreated?.['c0']) }
+          : { id: null, failure: toSetFailure(s.result.notCreated?.['c0']) }
       }
       const key = edit.update?.id ?? edit.destroy ?? ''
       const err = s.result.notUpdated?.[key] ?? s.result.notDestroyed?.[key]
-      return { id: key, failure: err ? toFailure(err) : null }
+      return { id: key, failure: err ? toSetFailure(err) : null }
     },
 
     async destroyEvents(ids) {
@@ -490,7 +475,7 @@ export function createJmapCalendars(transport: Transport, accountId: string): Ca
       })
       await b.send()
       const errs = Object.values(s.result.notDestroyed ?? {})
-      return errs.length ? toFailure(errs[0]) : null
+      return errs.length ? toSetFailure(errs[0]) : null
     },
   }
 }
