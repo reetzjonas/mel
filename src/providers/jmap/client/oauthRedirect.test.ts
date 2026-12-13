@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { authorization, forgetAccessTokens } from './auth'
-import { OAUTH_CALLBACK_PATH, oauthRedirectLogin, relayOAuthCallback } from './oauthRedirect'
+import {
+  OAUTH_CALLBACK_PATH,
+  oauthRedirectLogin,
+  offersBrowserOAuth,
+  relayOAuthCallback,
+} from './oauthRedirect'
 
 const issuer = 'http://localhost:18080'
 const discovery = `${issuer}/.well-known/oauth-authorization-server`
@@ -313,6 +318,38 @@ describe('oauthRedirectLogin', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(popup.close).toHaveBeenCalledOnce()
     expect(TestChannel.channels[0]?.close).toHaveBeenCalledOnce()
+  })
+})
+
+describe('offersBrowserOAuth', () => {
+  const signal = () => new AbortController().signal
+
+  it('offers OAuth when the origin publishes usable metadata', async () => {
+    await expect(offersBrowserOAuth(issuer, signal())).resolves.toBe(true)
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(fetchMock.mock.calls[0]![0]).toBe(discovery)
+  })
+
+  it('declines an untrusted origin without asking it', async () => {
+    await expect(offersBrowserOAuth('http://example.test', signal())).resolves.toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('declines when the server has no usable metadata', async () => {
+    fetchMock.mockReset().mockResolvedValueOnce(new Response(null, { status: 404 }))
+    await expect(offersBrowserOAuth(issuer, signal())).resolves.toBe(false)
+  })
+
+  it('declines quietly once the probe was aborted', async () => {
+    const aborted = new AbortController()
+    aborted.abort()
+    fetchMock.mockReset().mockRejectedValueOnce(aborted.signal.reason)
+    await expect(offersBrowserOAuth(issuer, aborted.signal)).resolves.toBe(false)
+  })
+
+  it('passes on an unexpected failure instead of hiding it', async () => {
+    fetchMock.mockReset().mockResolvedValueOnce(undefined as unknown as Response)
+    await expect(offersBrowserOAuth(issuer, signal())).rejects.toBeInstanceOf(TypeError)
   })
 })
 
