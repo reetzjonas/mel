@@ -137,7 +137,8 @@ function scheduleFlush(accountId: string, delayMs: number) {
   )
 }
 
-const flushing = new Set<string>()
+/** The run in progress per account, so a second caller can wait for it. */
+const flushing = new Map<string, Promise<void>>()
 
 /**
  * Put actions left `inflight` by a dead run back in the queue.
@@ -171,59 +172,70 @@ async function recoverStranded(accountId: string): Promise<void> {
   }
 }
 
-/** Replay pending actions in order. Transient failures back off; permanent ones are marked failed. */
-export async function flush(accountId: string): Promise<void> {
-  if (flushing.has(accountId) || !navigator.onLine) return
-  flushing.add(accountId)
-  try {
-    await navigator.locks.request(`mel-outbox-${accountId}`, async () => {
-      await recoverStranded(accountId)
-      for (;;) {
-        const now = Date.now()
-        // toArray (query path) instead of .filter().first() — cursor reads
-        // would bypass the crypto middleware's decryption.
-        const rows = await db.outbox.where('accountId').equals(accountId).toArray()
-        const row = rows
-          .filter((r) => r.status === 'pending' && r.notBefore <= now)
-          .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))[0]
-        if (!row) break
-        await db.outbox.update(row.seq!, { status: 'inflight' })
-        try {
-          await execute(accountId, openEnvelope(row.payload) as OutboxAction)
-          await db.outbox.delete(row.seq!)
-        } catch (e) {
-          const transient = e instanceof JmapError ? e.transient : !isPermanent(e)
-          if (transient) {
-            const attempts = row.attempts + 1
-            const backoff = Math.min(BASE_BACKOFF_MS * 2 ** attempts, MAX_BACKOFF_MS)
-            await db.outbox.update(row.seq!, {
-              status: 'pending',
-              attempts,
-              notBefore: Date.now() + backoff,
-              // Recorded while it is still retrying too: an action that keeps
-              // backing off is the other way to be stuck, and the queue view
-              // has nothing else to explain it with.
-              reason: reasonOf(e),
-            })
-            scheduleFlush(accountId, backoff)
-            break // keep ordering: don't run later actions past a stuck one
-          }
-          // A permanently failed action never reaches the server, while the
-          // optimistic local change already happened — so the next sync quietly
-          // undoes what the user asked for. Say so loudly enough to diagnose:
-          // the count surfaces in the sync bar, the reason here.
-          console.warn(`[mel] outbox action "${row.kind}" failed permanently and was dropped:`, e)
+/**
+ * Replay pending actions in order. Transient failures back off; permanent ones are marked failed.
+ *
+ * Resolves once everything pending at the time of the call has been tried. A
+ * call that finds a run in progress waits for it and then looks again: that
+ * run may already have passed the action the caller just queued, and
+ * returning at once used to let `await flush()` resolve before the work it
+ * asked for had happened.
+ */
+export function flush(accountId: string): Promise<void> {
+  if (!navigator.onLine) return Promise.resolve()
+  const running = flushing.get(accountId)
+  if (running) return running.then(() => flush(accountId))
+  const run = drain(accountId).finally(() => flushing.delete(accountId))
+  flushing.set(accountId, run)
+  return run
+}
+
+async function drain(accountId: string): Promise<void> {
+  await navigator.locks.request(`mel-outbox-${accountId}`, async () => {
+    await recoverStranded(accountId)
+    for (;;) {
+      const now = Date.now()
+      // toArray (query path) instead of .filter().first() — cursor reads
+      // would bypass the crypto middleware's decryption.
+      const rows = await db.outbox.where('accountId').equals(accountId).toArray()
+      const row = rows
+        .filter((r) => r.status === 'pending' && r.notBefore <= now)
+        .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))[0]
+      if (!row) break
+      await db.outbox.update(row.seq!, { status: 'inflight' })
+      try {
+        await execute(accountId, openEnvelope(row.payload) as OutboxAction)
+        await db.outbox.delete(row.seq!)
+      } catch (e) {
+        const transient = e instanceof JmapError ? e.transient : !isPermanent(e)
+        if (transient) {
+          const attempts = row.attempts + 1
+          const backoff = Math.min(BASE_BACKOFF_MS * 2 ** attempts, MAX_BACKOFF_MS)
           await db.outbox.update(row.seq!, {
-            status: 'failed',
+            status: 'pending',
+            attempts,
+            notBefore: Date.now() + backoff,
+            // Recorded while it is still retrying too: an action that keeps
+            // backing off is the other way to be stuck, and the queue view
+            // has nothing else to explain it with.
             reason: reasonOf(e),
-            failedAt: Date.now(),
           })
+          scheduleFlush(accountId, backoff)
+          break // keep ordering: don't run later actions past a stuck one
         }
+        // A permanently failed action never reaches the server, while the
+        // optimistic local change already happened — so the next sync quietly
+        // undoes what the user asked for. Say so loudly enough to diagnose:
+        // the count surfaces in the sync bar, the reason here.
+        console.warn(`[mel] outbox action "${row.kind}" failed permanently and was dropped:`, e)
+        await db.outbox.update(row.seq!, {
+          status: 'failed',
+          reason: reasonOf(e),
+          failedAt: Date.now(),
+        })
       }
-    })
-  } finally {
-    flushing.delete(accountId)
-  }
+    }
+  })
   // Reconcile local optimistic state with the server's view.
   void syncAccount(accountId).catch(() => {})
 }
