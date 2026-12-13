@@ -2,13 +2,17 @@ import type { CalendarEvent, ParticipationStatus } from '../domain/calendar'
 import type { Contact } from '../domain/contact'
 import type { OutgoingEmail } from '../domain/identity'
 import { JmapError } from '../providers/jmap/client/transport'
+import type { ProviderConnection } from '../providers/types'
 import type { SyncedField } from '../services/settings'
 import { db } from '../storage/db'
 import { openEnvelope, sealPlain } from '../storage/envelope'
 import { connectionFor } from './connections'
 import { syncAccount } from './engine'
-import { saveNoteFile } from './noteWriter'
-import { saveSettingsFile } from './settingsWriter'
+import { calendarHandlers } from './outboxHandlers/calendar'
+import { contactHandlers } from './outboxHandlers/contacts'
+import { mailHandlers } from './outboxHandlers/mail'
+import { noteHandlers } from './outboxHandlers/notes'
+import { settingsHandlers } from './outboxHandlers/settings'
 
 export type OutboxAction =
   | { kind: 'email.update'; updates: Record<string, Record<string, unknown>> }
@@ -314,8 +318,8 @@ export async function discardAction(seq: number): Promise<void> {
 /**
  * The provider an action needs, or a refusal naming what is missing.
  *
- * Each case asks for its own. There used to be a guard on `conn.mail` ahead of
- * the whole switch, which meant a server offering contacts but no mail failed
+ * Each handler asks for its own. There used to be a guard on `conn.mail` ahead of
+ * dispatch, which meant a server offering contacts but no mail failed
  * every contact write as "noProvider" while the contacts provider sat right
  * there — and the queue view could only say that something was missing, not
  * that it was the wrong something.
@@ -325,118 +329,29 @@ function need<T>(provider: T | null, what: string): T {
   return provider
 }
 
-async function execute(accountId: string, action: OutboxAction): Promise<void> {
-  const conn = await connectionFor(accountId)
+type ActionByKind = { [A in OutboxAction as A['kind']]: A }
+const helpers = { need, failureError, localError, throwIfAllPermanent }
+type HandlerContext = { accountId: string; conn: ProviderConnection } & typeof helpers
 
-  switch (action.kind) {
-    case 'email.update': {
-      const r = await need(conn.mail, 'mail').setEmails(action.updates, [])
-      throwIfAllPermanent(r.failed)
-      return
-    }
-    case 'email.destroy': {
-      const r = await need(conn.mail, 'mail').setEmails({}, action.ids)
-      throwIfAllPermanent(r.failed)
-      return
-    }
-    case 'contact.create': {
-      const r = await need(conn.contacts, 'contacts').createContact(action.contact)
-      if (r.failure) throw failureError(r.failure)
-      // The server row arrives via sync; drop the optimistic temp row.
-      await db.contacts.delete([accountId, action.tempId])
-      return
-    }
-    case 'contact.update': {
-      const failure = await need(conn.contacts, 'contacts').updateContact(action.contact)
-      if (failure) throw failureError(failure)
-      return
-    }
-    case 'contact.destroy': {
-      const failure = await need(conn.contacts, 'contacts').destroyContacts(action.ids)
-      if (failure && failure.type !== 'notFound') throw failureError(failure)
-      return
-    }
-    case 'event.create': {
-      const r = await need(conn.calendars, 'calendar').createEvent(action.event)
-      if (r.failure) throw failureError(r.failure)
-      await db.events.delete([accountId, action.tempId])
-      return
-    }
-    case 'event.update': {
-      const failure = await need(conn.calendars, 'calendar').updateEvent(action.event)
-      if (failure) throw failureError(failure)
-      return
-    }
-    case 'event.rsvp': {
-      const cal = need(conn.calendars, 'calendar')
-      const failure = await cal.rsvp(action.eventId, action.participantId, action.status)
-      if (failure) throw failureError(failure)
-      return
-    }
-    case 'event.destroy': {
-      const failure = await need(conn.calendars, 'calendar').destroyEvents(action.ids)
-      if (failure && failure.type !== 'notFound') throw failureError(failure)
-      return
-    }
-    case 'note.save': {
-      await saveNoteFile(accountId, need(conn.files, 'files'), action.noteId)
-      return
-    }
-    case 'settings.save': {
-      await saveSettingsFile(accountId, need(conn.files, 'files'), action.fields)
-      return
-    }
-    case 'note.destroy': {
-      const files = need(conn.files, 'files')
-      // Deepest first: the server refuses a folder that still has children,
-      // and a note's folder holds its text and its images.
-      const children = await files.listChildren(action.folderId)
-      if (children.length) {
-        const failure = await files.destroyNodes(children.map((c) => c.id))
-        if (failure && failure.type !== 'notFound') throw failureError(failure)
-      }
-      const failure = await files.destroyNodes([action.folderId])
-      if (failure && failure.type !== 'notFound') throw failureError(failure)
-      return
-    }
-    case 'email.send': {
-      const mail = need(conn.mail, 'mail')
-      /*
-       * Upload any attachment still stored locally — again, even when a draft
-       * save already uploaded it: a blob nothing refers to yet may be gone
-       * from the server by now, and the local copy is what is known to exist.
-       */
-      for (const a of action.mail.attachments) {
-        if (!a.localKey) continue
-        const cached = await db.blobCache.get([accountId, a.localKey])
-        if (!cached) throw localError('attachment lost', 'attachmentLost')
-        const { data, type } = openEnvelope(cached.payload)
-        const up = await mail.uploadBlob(data, type)
-        a.blobId = up.blobId
-      }
-      await mail.sendEmail(action.mail, action.mailboxIds)
-      if (action.draftId) {
-        // The message is out; failing here must not make the send run again.
-        await mail.setEmails({}, [action.draftId]).catch(() => {})
-        await db.emails.delete([accountId, action.draftId])
-      }
-      // Clean up local attachment blobs.
-      for (const a of action.mail.attachments) {
-        if (a.localKey) await db.blobCache.delete([accountId, a.localKey])
-      }
-      return
-    }
-    case 'email.sendRaw': {
-      const mail = need(conn.mail, 'mail')
-      await mail.sendRawEmail(action.raw, action.envelope, action.identityId, action.mailboxIds)
-      if (action.draftId) {
-        await mail.setEmails({}, [action.draftId]).catch(() => {})
-        await db.emails.delete([accountId, action.draftId])
-      }
-      for (const key of action.localKeys) await db.blobCache.delete([accountId, key])
-      return
-    }
-  }
+export type Handlers = {
+  [K in keyof ActionByKind]: (ctx: HandlerContext, action: ActionByKind[K]) => Promise<void>
+}
+
+const handlers: Handlers = {
+  ...mailHandlers,
+  ...contactHandlers,
+  ...calendarHandlers,
+  ...noteHandlers,
+  ...settingsHandlers,
+}
+
+async function execute<K extends keyof ActionByKind>(
+  accountId: string,
+  action: ActionByKind[K] & { kind: K },
+): Promise<void> {
+  const conn = await connectionFor(accountId)
+  const kind: K = action.kind
+  await handlers[kind]({ accountId, conn, ...helpers }, action)
 }
 
 function throwIfAllPermanent(failed: Record<string, { type: string; permanent: boolean }>) {
