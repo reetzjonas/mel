@@ -7,7 +7,7 @@ import {
   parseOklch,
   type ContrastGrade,
   type Oklch,
-} from '../lib/oklch'
+} from './oklch'
 
 /**
  * The guided theme editor: a few decisions, applied across the palette.

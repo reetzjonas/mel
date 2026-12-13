@@ -1,6 +1,6 @@
 import type { FileNode } from '../domain/file'
-import { archiveEntries, writeArchive } from '../features/files/archive'
-import { deepestFirst, withDescendants } from '../features/files/tree'
+import { archiveEntries, writeArchive } from '../lib/archive'
+import { deepestFirst, withDescendants } from '../lib/fileTree'
 import type { FilesProvider, SetFailure } from '../providers/types'
 import { connectionFor } from '../sync/connections'
 import { syncFileTree } from '../sync/engine'

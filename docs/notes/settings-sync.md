@@ -13,7 +13,7 @@ not; see "What syncs, and what does not" below.
 | Server write                         | `src/sync/settingsWriter.ts`                                 |
 | Server read / reconcile              | `src/sync/settings.ts`                                       |
 | Outbox action                        | `settings.save` in `src/sync/outbox.ts`                      |
-| Files-browser hidden-file convention | `src/features/files/tree.ts` (`isHidden`), `FileBrowser.tsx` |
+| Files-browser hidden-file convention | `src/lib/fileTree.ts` (`isHidden`), `FileBrowser.tsx` |
 
 ## Automatic, not opt-in
 
@@ -163,7 +163,7 @@ view from outside React, since neither has a listener otherwise:
 
 - **Theme preference** has no module-level store the way theme tuning does
   — `ThemeProvider` reads `localStorage` once at mount. A remote value goes
-  through `applyThemePreferenceSilently` (`app/theme.ts`), which writes
+  through `applyThemePreferenceSilently` (`lib/theme.ts`), which writes
   storage and dispatches a `mel:theme-preference` event; `ThemeProvider`
   listens for it, the same shape `lib/imagePolicy.ts` already uses for its
   own cross-consumer reactivity.
@@ -245,7 +245,7 @@ is untouched even when the server has it, malformed or non-object JSON is
 treated as empty) and the bootstrap/apply-if-newer reconcile logic
 respectively, mirroring `noteWriter.test.ts` and `notes.test.ts`'s shape.
 `lib/hiddenCalendars.test.ts` covers the extracted hook, including picking
-up a value applied from outside it. `features/files/tree.test.ts` covers
+up a value applied from outside it. `lib/fileTree.test.ts` covers
 `isHidden` and that `moveTargets` never offers a hidden folder.
 
 `e2e/settings-sync.spec.ts` covers the real thing end to end: a changed

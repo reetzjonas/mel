@@ -6,7 +6,7 @@ import {
   tuningFromPalette,
   useThemeTuning,
   type ThemeTuning,
-} from '../../app/themeTuning'
+} from '../../lib/themeTuning'
 import { t } from '../../lib/i18n'
 import type { ContrastGrade } from '../../lib/oklch'
 import { scheduleSettingsSync } from '../../services/settings'

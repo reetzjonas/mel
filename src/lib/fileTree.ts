@@ -1,4 +1,4 @@
-import type { FileNode } from '../../domain/file'
+import type { FileNode } from '../domain/file'
 
 /**
  * Pure tree arithmetic over a flat node list — no Dexie, no provider.

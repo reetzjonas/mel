@@ -1,5 +1,5 @@
 import type { Mailbox } from '../domain/mailbox'
-import { descendantsOf } from '../features/mail/mailboxTree'
+import { descendantsOf } from '../lib/mailboxTree'
 import { connectionFor } from '../sync/connections'
 import { syncAccount } from '../sync/engine'
 import type { MailboxEdit, SetFailure } from '../providers/types'

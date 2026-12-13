@@ -1,50 +1,11 @@
 import { create } from 'zustand'
-import type { EmailAddress, EmailHeader } from '../domain/email'
-import type { OutgoingAttachment } from '../domain/identity'
-import { conversationView, setConversationView } from '../lib/conversationView'
-
-export interface ComposeInit {
-  to?: EmailAddress[]
-  cc?: EmailAddress[]
-  bcc?: EmailAddress[]
-  subject?: string
-  /** Quoted original, appended below the cursor. */
-  quotedHtml?: string
-  /**
-   * Set instead of `quotedHtml` when the message being answered had no body
-   * cached yet. The composer opens at once and fetches it, then appends the
-   * quote — replying to a message that has just arrived used to quote nothing
-   * at all, because the body was still on its way.
-   */
-  quoteSource?: {
-    accountId: string
-    header: EmailHeader
-    mode: 'reply' | 'replyAll' | 'forward'
-  }
-  /**
-   * The editor's whole starting content — a draft being picked up again,
-   * rather than a quote written underneath a fresh message. Kept apart from
-   * `quotedHtml` because the two differ in where the cursor goes and in
-   * whether an empty paragraph is prepended.
-   */
-  bodyHtml?: string
-  /** Start out encrypted and signed: a reply to a message that was encrypted. */
-  encrypt?: boolean
-  /**
-   * The existing draft this compose window continues. Autosave replaces that
-   * message instead of creating a second one, and sending destroys it.
-   */
-  draftId?: string
-  inReplyTo?: string[]
-  references?: string[]
-  attachments?: OutgoingAttachment[]
-  /**
-   * Pictures the starting content refers to by `cid:` — a reopened draft's
-   * own, or the ones inside a quoted message. Already on the server, so they
-   * travel by blob id; one the writer deletes from the text is left out.
-   */
-  inlineImages?: OutgoingAttachment[]
-}
+import type { ComposeInit } from '../domain/compose'
+import {
+  conversationView,
+  onConversationViewChange,
+  setConversationView,
+} from '../lib/conversationView'
+import { onNotice, type Notice } from '../services/notices'
 
 /**
  * A message handed from the reading pane to the filter rules form.
@@ -58,12 +19,6 @@ export interface FilterSeed {
   from: string
 }
 
-interface Snackbar {
-  message: string
-  actionLabel?: string
-  action?: () => void
-}
-
 interface UiState {
   compose: ComposeInit | null
   openCompose: (init?: ComposeInit) => void
@@ -71,8 +26,8 @@ interface UiState {
   filterSeed: FilterSeed | null
   /** Set on the way into settings; the form clears it once it has read it. */
   setFilterSeed: (seed: FilterSeed | null) => void
-  snackbar: Snackbar | null
-  showSnackbar: (s: Snackbar, timeoutMs?: number) => void
+  snackbar: Notice | null
+  showSnackbar: (s: Notice, timeoutMs?: number) => void
   hideSnackbar: () => void
   helpOpen: boolean
   setHelpOpen: (open: boolean) => void
@@ -141,10 +96,8 @@ export const useUi = create<UiState>((set) => ({
   messageDetailsOpen: false,
   setMessageDetailsOpen: (messageDetailsOpen) => set({ messageDetailsOpen }),
   conversationView: conversationView(),
-  setConversationView: (on) => {
-    setConversationView(on)
-    set({ conversationView: on })
-  },
+  // The state follows through the listener below, wherever the change came from.
+  setConversationView: (on) => setConversationView(on),
   unlockVersion: 0,
   bumpUnlock: () => set((s) => ({ unlockVersion: s.unlockVersion + 1 })),
 
@@ -152,3 +105,8 @@ export const useUi = create<UiState>((set) => ({
   clearMailSelection: () =>
     set((s) => ({ mailSelectionClearSignal: s.mailSelectionClearSignal + 1 })),
 }))
+
+// Services raise notices without knowing about this store; here is where they surface.
+onNotice((notice) => useUi.getState().showSnackbar(notice))
+// A pulled settings change sets the preference below the UI; mirror it for the mail list.
+onConversationViewChange((on) => useUi.setState({ conversationView: on }))

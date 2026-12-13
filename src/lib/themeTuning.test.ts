@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { parseOklch } from '../lib/oklch'
+import { parseOklch } from './oklch'
 import {
   TUNED_TOKENS,
   applyThemeTuning,

@@ -1,13 +1,13 @@
 import { liveQuery } from 'dexie'
 import type { CalendarEvent } from '../domain/calendar'
 import type { Note } from '../domain/note'
-import { useUi } from '../app/store'
 import { pendingAlerts, type PendingAlert } from '../lib/alerts'
 import { readHiddenCalendars } from '../lib/hiddenCalendars'
 import { currentLocale, t } from '../lib/i18n'
 import { pendingNoteAlerts } from '../lib/noteAlerts'
 import { db } from '../storage/db'
 import { openEnvelope } from '../storage/envelope'
+import { notify } from './notices'
 
 /*
  * Reminders for calendar events and notes' due dates, shown while mel is running.
@@ -134,7 +134,7 @@ export function deliverReminders(alerts: PendingAlert[], now: Date): boolean {
       return `${title} — ${body.split(' · ')[0]}`
     })
     .join('; ')
-  useUi.getState().showSnackbar({ message })
+  notify({ message })
   return true
 }
 

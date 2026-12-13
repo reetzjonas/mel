@@ -18,7 +18,7 @@ vi.mock('../sync/outbox', () => ({
 }))
 
 const { useUi } = await import('../app/store')
-const { setThemeTuning } = await import('../app/themeTuning')
+const { setThemeTuning } = await import('../lib/themeTuning')
 const { applyHiddenCalendarsSilently, hiddenCalendarsKey } = await import('../lib/hiddenCalendars')
 const { applySettingsSilently, collectLocalSettings, scheduleSettingsSync } =
   await import('./settings')

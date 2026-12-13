@@ -151,7 +151,7 @@ every control without breaking anything.
 **P. Moving folders.** "Move to…" in the folder row's "…" menu opens a
 target picker; `moveMailbox()` is the same `Mailbox/set` update path as renaming
 and is gated on the same right.
-`moveTargets()` in `features/mail/mailboxTree.ts` decides what is offered, and
+`moveTargets()` in `lib/mailboxTree.ts` decides what is offered, and
 excludes three things: the folder itself, **every descendant** (moving a folder
 under its own child would detach that subtree), and **role folders** — Inbox,
 Trash and the rest mean something to the server and to every other client, so

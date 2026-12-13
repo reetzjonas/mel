@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import type { EmailAddress } from '../../domain/email'
 import { parseMailto, textToHtml } from '../../lib/mailto'
-import type { ComposeInit } from '../store'
+import type { ComposeInit } from '../../domain/compose'
 import { useUi } from '../store'
 
 export const Route = createFileRoute('/compose')({

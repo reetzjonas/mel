@@ -13,6 +13,15 @@ export function conversationView(): boolean {
   return localStorage.getItem(KEY) !== 'off'
 }
 
+const listeners = new Set<(on: boolean) => void>()
+
+/** Called after every change, so a mounted mail list can follow it. */
+export function onConversationViewChange(listener: (on: boolean) => void): () => void {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+
 export function setConversationView(on: boolean): void {
   localStorage.setItem(KEY, on ? 'on' : 'off')
+  for (const listener of listeners) listener(on)
 }

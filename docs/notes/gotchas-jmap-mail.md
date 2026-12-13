@@ -127,7 +127,7 @@
 - **The folder sidebar used to be a flat, globally sorted list** with a blanket 2rem
   indent for anything with a parent. Subfolders therefore sat alphabetically among
   unrelated folders and a parent looked childless.
-  `features/mail/mailboxTree.ts` now orders it as a real tree (indent per level);
+  `lib/mailboxTree.ts` now orders it as a real tree (indent per level);
   folders whose parent is unknown are shown as roots rather than swallowed.
 - **An outbox action stranded in `inflight` is invisible forever.** The status is
   set just before `execute()`; close or reload the tab at that moment and nothing
