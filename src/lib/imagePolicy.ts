@@ -7,17 +7,16 @@
  * third-party request you did not ask for.
  */
 import { useSyncExternalStore } from 'react'
+import { PREF, readPref, writePref } from './preferences'
 
 export type ImagePolicy = 'ask' | 'always'
 
-const KEY = 'mel:images'
-
 export function imagePolicy(): ImagePolicy {
-  return localStorage.getItem(KEY) === 'always' ? 'always' : 'ask'
+  return readPref(PREF.images) === 'always' ? 'always' : 'ask'
 }
 
 export function setImagePolicy(policy: ImagePolicy): void {
-  localStorage.setItem(KEY, policy)
+  writePref(PREF.images, policy)
   window.dispatchEvent(new Event('mel:image-policy'))
 }
 

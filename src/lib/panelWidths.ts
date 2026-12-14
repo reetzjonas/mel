@@ -1,3 +1,4 @@
+import { forgetPanelWidths, hasPanelWidths, prefKey, readPref, writePref } from './preferences'
 import { useCallback, useSyncExternalStore } from 'react'
 
 /**
@@ -33,11 +34,6 @@ export interface PanelLimits {
 const STEP = 16
 const FINE_STEP = 4
 
-/** Every stored width lives under this prefix, so a reset can find them all
- *  without a central list of every panel id that exists. */
-const PREFIX = 'mel:panel:'
-const storageKey = (id: string) => `${PREFIX}${id}`
-
 /**
  * A width this panel may actually have.
  *
@@ -65,30 +61,18 @@ export function clampWidth(limits: PanelLimits, width: number, available?: numbe
  * render because a preference could not be read would be a poor trade.
  */
 export function readStoredWidth(id: string, limits: PanelLimits): number | null {
-  try {
-    const raw = localStorage.getItem(storageKey(id))
-    if (raw === null) return null
-    const value = Number(raw)
-    return Number.isFinite(value) ? clampWidth(limits, value) : null
-  } catch {
-    return null
-  }
+  const raw = readPref(prefKey.panelWidth(id))
+  if (raw === null) return null
+  const value = Number(raw)
+  return Number.isFinite(value) ? clampWidth(limits, value) : null
 }
 
 export function storeWidth(id: string, width: number): void {
-  try {
-    localStorage.setItem(storageKey(id), String(Math.round(width)))
-  } catch {
-    /* private window, or the quota is full — the width simply does not last */
-  }
+  writePref(prefKey.panelWidth(id), String(Math.round(width)))
 }
 
 export function forgetWidth(id: string): void {
-  try {
-    localStorage.removeItem(storageKey(id))
-  } catch {
-    /* as above */
-  }
+  writePref(prefKey.panelWidth(id), null)
 }
 
 /**
@@ -167,28 +151,14 @@ export function setPanelWidth(id: string, width: number): void {
  * reachable from here.
  */
 export function resetPanelWidths(): void {
-  try {
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const key = localStorage.key(i)
-      if (key?.startsWith(PREFIX)) localStorage.removeItem(key)
-    }
-  } catch {
-    /* private window, or the quota is full */
-  }
+  forgetPanelWidths()
   widths.clear()
   announce()
 }
 
 /** Whether there is anything to reset, which is what the button hangs off. */
 export function hasStoredWidths(): boolean {
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      if (localStorage.key(i)?.startsWith(PREFIX)) return true
-    }
-    return false
-  } catch {
-    return false
-  }
+  return hasPanelWidths()
 }
 
 function subscribe(fn: () => void) {

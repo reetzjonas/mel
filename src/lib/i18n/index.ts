@@ -1,6 +1,7 @@
 // English is the source of truth. German must cover every key in each area.
 // Resolve the locale once at startup from navigator.language, unless the
-// user has stored an override in localStorage under 'mel:lang'.
+// user has stored an override (languagePreference below).
+import { PREF, readPref, writePref } from '../preferences'
 import * as german from './de'
 import * as english from './en'
 
@@ -50,8 +51,21 @@ const de: Record<MsgKey, string> = {
 
 const locales: Record<string, Record<MsgKey, string>> = { de }
 
+export type LanguagePreference = 'system' | 'en' | 'de'
+
+/** The language chosen in settings, or 'system' to follow the browser. */
+export function languagePreference(): LanguagePreference {
+  const stored = readPref(PREF.lang)
+  return stored === 'en' || stored === 'de' ? stored : 'system'
+}
+
+/** Takes effect on the next load: strings are resolved once, at startup. */
+export function setLanguagePreference(lang: LanguagePreference): void {
+  writePref(PREF.lang, lang === 'system' ? null : lang)
+}
+
 function resolveLocale(): string {
-  const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('mel:lang') : null
+  const stored = readPref(PREF.lang)
   const raw = stored ?? (typeof navigator !== 'undefined' ? navigator.language : 'en')
   const short = raw.slice(0, 2).toLowerCase()
   return short in locales ? short : 'en'

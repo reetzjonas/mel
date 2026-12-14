@@ -20,17 +20,15 @@
  * language change cannot apply in place at all; see the comment there).
  */
 
-import { applyThemePreferenceSilently, STORAGE_KEY as THEME_KEY } from '../lib/theme'
+import { applyThemePreferenceSilently, storedThemePreference } from '../lib/theme'
 import { setThemeTuning, themeTuning, type ThemeTuning } from '../lib/themeTuning'
 import { conversationView, setConversationView } from '../lib/conversationView'
 import { applyHiddenCalendarsSilently, readHiddenCalendars } from '../lib/hiddenCalendars'
-import { t } from '../lib/i18n'
+import { languagePreference, setLanguagePreference, t, type LanguagePreference } from '../lib/i18n'
 import { db } from '../storage/db'
 import { openEnvelope, sealPlain } from '../storage/envelope'
 import { enqueue, type OutboxAction } from '../sync/outbox'
 import { notify } from './notices'
-
-const LANG_KEY = 'mel:lang'
 
 export interface SyncedSettings {
   version: 1
@@ -54,13 +52,11 @@ export const ALL_SYNCED_FIELDS: SyncedField[] = [
 
 /** Everything this build knows how to sync, read fresh from local storage. */
 export function collectLocalSettings(accountId: string): SyncedSettings {
-  const storedTheme = localStorage.getItem(THEME_KEY)
-  const storedLang = localStorage.getItem(LANG_KEY)
   return {
     version: 1,
-    theme: storedTheme === 'light' || storedTheme === 'dark' ? storedTheme : 'system',
+    theme: storedThemePreference(),
     themeTuning: themeTuning(),
-    lang: storedLang === 'en' || storedLang === 'de' ? storedLang : 'system',
+    lang: languagePreference(),
     conversationView: conversationView(),
     hiddenCalendars: readHiddenCalendars(accountId),
   }
@@ -76,17 +72,15 @@ function isThemeTuning(v: unknown): v is ThemeTuning {
 
 /**
  * A remote language change cannot apply in place — there is no listener
- * anywhere in `lib/i18n.ts`, only a `location.reload()` the language
+ * anywhere in `lib/i18n`, only a `location.reload()` the language
  * `<select>` itself triggers. Reloading automatically from a background
  * sync would drop whatever the person is in the middle of (there is no
  * draft-loss guard anywhere in mel today), so this writes storage for the
  * *next* reload and offers one rather than forcing it.
  */
-function applyLanguageSilently(lang: 'system' | 'en' | 'de'): void {
-  const current = localStorage.getItem(LANG_KEY) ?? 'system'
-  if (current === lang) return
-  if (lang === 'system') localStorage.removeItem(LANG_KEY)
-  else localStorage.setItem(LANG_KEY, lang)
+function applyLanguageSilently(lang: LanguagePreference): void {
+  if (languagePreference() === lang) return
+  setLanguagePreference(lang)
   notify({
     message: t('settings.sync.languageChanged'),
     actionLabel: t('app.reload'),

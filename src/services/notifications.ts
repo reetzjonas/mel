@@ -1,7 +1,6 @@
 import { t } from '../lib/i18n'
+import { prefKey, readPref, writePref } from '../lib/preferences'
 import { inboxUnreadSince } from '../sync/scheduler'
-
-const LAST_KEY = (accountId: string) => `mel:notified:${accountId}`
 
 export async function requestNotificationPermission(): Promise<boolean> {
   if (!('Notification' in window)) return false
@@ -16,8 +15,8 @@ export async function requestNotificationPermission(): Promise<boolean> {
  */
 export async function notifyNewMail(accountId: string): Promise<void> {
   if (!('Notification' in window) || Notification.permission !== 'granted') return
-  const last = Number(localStorage.getItem(LAST_KEY(accountId)) ?? Date.now())
-  localStorage.setItem(LAST_KEY(accountId), String(Date.now()))
+  const last = Number(readPref(prefKey.notified(accountId)) ?? Date.now())
+  writePref(prefKey.notified(accountId), String(Date.now()))
 
   const fresh = await inboxUnreadSince(accountId, last + 1)
   for (const mail of fresh.slice(0, 5)) {

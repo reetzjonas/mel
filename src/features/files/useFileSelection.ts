@@ -1,9 +1,8 @@
+import { PREF, readPref, writePref } from '../../lib/preferences'
 import { useMemo, useState } from 'react'
 import type { FileNode } from '../../domain/file'
 import { isHidden } from '../../lib/fileTree'
 import { useSelection } from '../../lib/selection'
-
-const SHOW_HIDDEN_KEY = 'mel:files:showHidden'
 
 export function useFileSelection(children: FileNode[] | undefined, folderId: string | null) {
   /**
@@ -12,7 +11,7 @@ export function useFileSelection(children: FileNode[] | undefined, folderId: str
    * toggle and the remote-image policy — a look-and-feel choice about this
    * browser, not an account preference, so it is not part of settings sync.
    */
-  const [showHidden, setShowHidden] = useState(() => localStorage.getItem(SHOW_HIDDEN_KEY) === '1')
+  const [showHidden, setShowHidden] = useState(() => readPref(PREF.showHiddenFiles) === '1')
   const [filter, setFilter] = useState('')
   /*
    * Scoped to "this folder", so it must not silently carry over and hide
@@ -49,7 +48,7 @@ export function useFileSelection(children: FileNode[] | undefined, folderId: str
   const toggleHidden = () =>
     setShowHidden((on) => {
       const next = !on
-      localStorage.setItem(SHOW_HIDDEN_KEY, next ? '1' : '0')
+      writePref(PREF.showHiddenFiles, next ? '1' : '0')
       return next
     })
 

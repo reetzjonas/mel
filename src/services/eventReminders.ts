@@ -1,3 +1,4 @@
+import { prefKey, readPref, writePref } from '../lib/preferences'
 import { liveQuery } from 'dexie'
 import type { CalendarEvent } from '../domain/calendar'
 import type { Note } from '../domain/note'
@@ -27,12 +28,10 @@ const MAX_WAIT_MS = 15 * 60_000
 /** More than this at once is a backlog after a long absence, not a set of reminders. */
 const MAX_SHOWN = 5
 
-const firedKey = (accountId: string) => `mel:reminded:${accountId}`
-
 /** Which alerts were already shown, by key, with the moment they fell due. */
 export function readFired(accountId: string): Record<string, number> {
   try {
-    const raw = JSON.parse(localStorage.getItem(firedKey(accountId)) ?? '{}') as unknown
+    const raw = JSON.parse(readPref(prefKey.reminded(accountId)) ?? '{}') as unknown
     return raw && typeof raw === 'object' ? (raw as Record<string, number>) : {}
   } catch {
     return {}
@@ -45,11 +44,8 @@ function writeFired(accountId: string, fired: Record<string, number>, now: numbe
   const kept = Object.fromEntries(
     Object.entries(fired).filter(([, at]) => at > now - 2 * 86_400_000),
   )
-  try {
-    localStorage.setItem(firedKey(accountId), JSON.stringify(kept))
-  } catch {
-    // Storage full or blocked: worst case a reminder shows twice.
-  }
+  // Storage full or blocked: worst case a reminder shows twice.
+  writePref(prefKey.reminded(accountId), JSON.stringify(kept))
 }
 
 const relative = new Intl.RelativeTimeFormat(currentLocale, { numeric: 'auto' })
