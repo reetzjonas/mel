@@ -1,3 +1,5 @@
+import { useMailUi } from '../../features/mail/store'
+import { useConversationView } from '../../lib/conversationView'
 import { Outlet, createFileRoute, useNavigate, useParams } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { matchesFilter, type MailFilter } from '../../domain/email'
@@ -11,7 +13,6 @@ import {
   useMailboxEmails,
   useMailboxes,
 } from '../../features/mail/hooks'
-import { useUi } from '../store'
 import { t } from '../../lib/i18n'
 import { PANEL_WIDTH_VAR, usePanelWidth, type PanelLimits } from '../../lib/panelWidths'
 import { useSelection } from '../../lib/selection'
@@ -79,7 +80,7 @@ function MailboxView() {
   const accounts = useAccounts()
   const account = accounts?.[0]
   const accountId = account?.id
-  const grouped = useUi((s) => s.conversationView)
+  const grouped = useConversationView()
   const mailbox = useMailboxEmails(accountId, mailboxId, filter, grouped)
   const fullSync = useFullSyncProgress(accountId)
   /*
@@ -104,7 +105,7 @@ function MailboxView() {
   }
   const [refreshing, setRefreshing] = useState(false)
   const mailboxes = useMailboxes(accountId)
-  const { setFolderDrawerOpen } = useUi()
+  const setFolderDrawerOpen = useMailUi((s) => s.setFolderDrawerOpen)
   const listPanel = usePanelWidth('mail-list', LIST_LIMITS)
   const listRef = useRef<HTMLElement | null>(null)
 
@@ -192,7 +193,7 @@ function MailboxView() {
   )
   const selection = useSelection(selectionRows.map((r) => ({ key: r.email.id, ids: r.ids })))
   const hasSelection = selection.selected.size > 0
-  const clearMailSelectionSignal = useUi((s) => s.mailSelectionClearSignal)
+  const clearMailSelectionSignal = useMailUi((s) => s.mailSelectionClearSignal)
 
   // A selection belongs to one folder *and* one filter; leaving either drops
   // it rather than silently carrying ids into a list where they aren't

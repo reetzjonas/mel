@@ -2,8 +2,8 @@
 
 The mail list groups messages into conversations by `threadId` — **a view
 preference** (Settings → Conversations, default on, localStorage
-`mel:conversations`, mirrored into `app/store.ts` so flipping it reaches the
-mounted list). Nothing new is synced: `threadId` was already an index column
+`mel:conversations`, read live through `useConversationView` in
+`lib/conversationView.ts` so flipping it reaches the mounted list). Nothing new is synced: `threadId` was already an index column
 (`[accountId+threadId]`), and the dead `threads` table stays dead.
 
 A conversation **spans folders** (the user's call): the count and the

@@ -5,6 +5,13 @@ import type { Mailbox } from '../../domain/mailbox'
 import { db } from '../../storage/db'
 import { sealPlain } from '../../storage/envelope'
 import { useMailShortcuts } from './shortcuts'
+import { useMailUi } from './store'
+
+/** Nothing modal open, in either store the shortcuts consult. */
+function resetUi() {
+  useUi.setState({ compose: null, helpOpen: false })
+  useMailUi.setState({ messageDetailsOpen: false })
+}
 
 const navigate = vi.fn()
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }))
@@ -79,9 +86,9 @@ async function pressAndSettle(
 describe('what the keyboard must keep its hands off', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useUi.setState({ compose: null, helpOpen: false, messageDetailsOpen: false })
+    resetUi()
   })
-  afterEach(() => useUi.setState({ compose: null, helpOpen: false, messageDetailsOpen: false }))
+  afterEach(() => resetUi())
 
   it('does not act on a key typed into a field', () => {
     // `e` is archive here and a letter everywhere else. Hijacking it inside
@@ -111,7 +118,8 @@ describe('what the keyboard must keep its hands off', () => {
     press('e')
     expect(bulkArchive).not.toHaveBeenCalled()
 
-    useUi.setState({ helpOpen: false, messageDetailsOpen: true })
+    useUi.setState({ helpOpen: false })
+    useMailUi.setState({ messageDetailsOpen: true })
     press('e')
     expect(bulkArchive).not.toHaveBeenCalled()
   })
@@ -129,7 +137,7 @@ describe('what the keyboard must keep its hands off', () => {
 describe('the keys that act on a message', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useUi.setState({ compose: null, helpOpen: false, messageDetailsOpen: false })
+    resetUi()
   })
 
   it('archives and deletes the one message the URL names', () => {
@@ -176,7 +184,7 @@ describe('the keys that act on a message', () => {
 describe('the g-i chord', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useUi.setState({ compose: null, helpOpen: false, messageDetailsOpen: false })
+    resetUi()
   })
 
   it('goes to the inbox when the two keys follow each other', () => {
@@ -226,7 +234,7 @@ describe('the keys that need to read the message first', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks()
-    useUi.setState({ compose: null, helpOpen: false, messageDetailsOpen: false })
+    resetUi()
     await db.emails.clear()
     await db.bodyCache.clear()
   })
@@ -329,7 +337,7 @@ describe('the keys that need to read the message first', () => {
 describe('the search shortcut', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useUi.setState({ compose: null, helpOpen: false, messageDetailsOpen: false })
+    resetUi()
   })
 
   it('focuses the search field and swallows the key', () => {

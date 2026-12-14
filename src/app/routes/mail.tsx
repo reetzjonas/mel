@@ -1,3 +1,4 @@
+import { useMailUi } from '../../features/mail/store'
 import {
   Outlet,
   createFileRoute,
@@ -33,7 +34,8 @@ function MailLayout() {
   const params = useParams({ strict: false }) as { mailboxId?: string; emailId?: string }
   const navigate = useNavigate()
   const router = useRouter()
-  const { compose, openCompose, setFolderDrawerOpen } = useUi()
+  const { compose, openCompose } = useUi()
+  const setFolderDrawerOpen = useMailUi((s) => s.setFolderDrawerOpen)
   const canSend = account?.capabilities.submission ?? false
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const sidebar = usePanelWidth('mail-sidebar', SIDEBAR_LIMITS)

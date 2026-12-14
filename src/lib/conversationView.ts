@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { PREF, readPref, writePref } from './preferences'
 
 /**
@@ -24,4 +25,12 @@ export function onConversationViewChange(listener: (on: boolean) => void): () =>
 export function setConversationView(on: boolean): void {
   writePref(PREF.conversations, on ? 'on' : 'off')
   for (const listener of listeners) listener(on)
+}
+
+/** The preference, live: a change in settings or from a pulled sync reaches a mounted list. */
+export function useConversationView(): boolean {
+  return useSyncExternalStore(
+    (onChange) => onConversationViewChange(() => onChange()),
+    conversationView,
+  )
 }

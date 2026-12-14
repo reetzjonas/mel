@@ -1,10 +1,10 @@
-import { useUi } from '../../../app/store'
+import { setConversationView, useConversationView } from '../../../lib/conversationView'
 import { t } from '../../../lib/i18n'
 import { scheduleSettingsSync } from '../../../services/settings'
 import { Select } from '../../../ui/Select'
 
 export function ConversationSetting({ accountId }: { accountId?: string }) {
-  const { conversationView, setConversationView } = useUi()
+  const conversationView = useConversationView()
   return (
     <div className="space-y-1">
       <Select

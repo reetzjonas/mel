@@ -1,11 +1,11 @@
+import { useConversationView } from '../../../lib/conversationView'
 import { useState } from 'react'
-import { useUi } from '../../../app/store'
 import type { EmailHeader } from '../../../domain/email'
 import { foldThread, threadForMessage } from '../conversations'
 import { useThread } from '../hooks'
 
 export function useConversation(accountId: string, focused: EmailHeader, mailboxId: string) {
-  const grouped = useUi((s) => s.conversationView)
+  const grouped = useConversationView()
   // Only asked for while grouping is on, so the ungrouped pane costs no extra
   // query at all.
   const thread = useThread(accountId, grouped ? focused.threadId : undefined, mailboxId)
