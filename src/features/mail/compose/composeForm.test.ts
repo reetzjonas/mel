@@ -27,7 +27,7 @@ describe('initialComposeForm', () => {
       ],
       bcc: [{ name: null, email: 'eve@example.com' }],
       subject: 'Re: Plans',
-      encrypt: true,
+      encrypt: 'smime',
       attachments: [file('a.pdf')],
     }
     const form = initialComposeForm(init)
@@ -36,7 +36,7 @@ describe('initialComposeForm', () => {
     expect(form.showCc).toBe(false)
     expect(form.showBcc).toBe(true)
     expect(form.subject).toBe('Re: Plans')
-    expect(form.secure).toEqual({ encrypt: true, sign: true })
+    expect(form.secure).toEqual({ protocol: 'smime', encrypt: true, sign: true })
     expect(form.attachments).toEqual([file('a.pdf')])
     expect(form.inlineImages).toEqual([])
     expect(form.identityId).toBe('')
@@ -79,10 +79,10 @@ describe('composeFormReducer', () => {
 })
 
 describe('effectiveSecure', () => {
-  it('honours the choice only with a key', () => {
-    const form = initialComposeForm({ encrypt: true })
-    expect(effectiveSecure(form, true)).toEqual({ encrypt: true, sign: true })
-    expect(effectiveSecure(form, false)).toEqual({ encrypt: false, sign: false })
+  it('keeps an encrypted reply protected when its key is missing', () => {
+    const form = initialComposeForm({ encrypt: 'smime' })
+    expect(effectiveSecure(form, ['pgp'])).toEqual({ protocol: 'smime', encrypt: true, sign: true })
+    expect(effectiveSecure(form, [])).toEqual({ protocol: 'smime', encrypt: true, sign: true })
   })
 })
 

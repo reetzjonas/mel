@@ -8,6 +8,7 @@ import {
   lock,
 } from '../../../services/encryption'
 import { lockOwnKeys } from '../../../services/pgpKeys'
+import { lockOwnCertificates } from '../../../services/smimeKeys'
 import { NameDialog } from '../../../ui/NameDialog'
 import { inputClass, primaryButtonClass, secondaryButtonClass } from '../../../ui/styles'
 
@@ -31,9 +32,10 @@ export function EncryptionSetting({ accountId }: { accountId: string }) {
               className={secondaryButtonClass}
               onClick={() => {
                 lock(accountId)
-                // Locking mel is the "walking away" button: an OpenPGP key
-                // left open behind it would read mail the lock just hid.
+                // Locking mel is the "walking away" button: an OpenPGP key or S/MIME
+                // certificate left open behind it would read mail the lock just hid.
                 lockOwnKeys(accountId)
+                lockOwnCertificates(accountId)
                 bumpUnlock()
               }}
             >

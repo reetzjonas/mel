@@ -1,6 +1,15 @@
 export const pgp = {
   'compose.encrypt': 'Encrypt',
   'compose.sign': 'Sign',
+  'compose.securityProtocol': 'Mail security format',
+  'compose.openPgp': 'OpenPGP',
+  'compose.smime': 'S/MIME',
+  'smime.noCertFor': 'No usable S/MIME certificate for {recipients}. Check their contact card.',
+  'smime.certLocked': 'Unlock your S/MIME private key to sign:',
+  'smime.blindCopy':
+    'S/MIME encryption cannot hide Bcc recipients in a shared copy. Send them a separate message.',
+  'smime.noSenderCert':
+    'No usable S/MIME certificate for this From address. Import one in Settings → Security.',
   'compose.noKeyFor':
     'No OpenPGP key for {recipients} — add it to their contact card, or turn encryption off.',
   'compose.keyLocked': 'Unlock your OpenPGP key to sign:',
@@ -88,6 +97,36 @@ export const pgp = {
     'Could not look up a key for {address}: you are offline, or the domain does not offer a key directory.',
   'wkd.differs':
     'The key published for {address} is not the one in your contacts. Your contacts stay as they are.',
+  'smime.viaCa': 'Certificate issued by an authority mel trusts.',
+  'smime.differentCert':
+    'Signed with a different certificate from the one on the sender’s contact card. The card was not changed.',
+  'smime.unconfirmedCert': 'The signature certificate cannot confirm this From address.',
+  'smime.unknownCert':
+    'Signed with a certificate nothing vouches for: no trusted authority issued it, and it is not on the sender’s contact card. Check the fingerprint with them before saving it.',
+  'smime.saveCert': 'Save certificate to contact',
+  'smime.certSaved': 'Certificate saved to {sender}’s contact',
+  'smime.noCertHint': 'To read it here, import your S/MIME certificate.',
+  'smime.unreadable':
+    'Could not open this S/MIME message. It may use a different key or an unsupported format.',
+  'smime.section': 'S/MIME certificate',
+  'smime.hint':
+    'Your S/MIME certificate and its private key read mail encrypted to you and sign what you send. Import it as a PKCS#12 file (.p12 or .pfx). Like the OpenPGP key, it stays on this device, protected by its own passphrase.',
+  'smime.none': 'No certificate imported yet.',
+  'smime.import': 'Import certificate',
+  'smime.chooseFile': 'Choose .p12 or .pfx file…',
+  'smime.password': 'File password',
+  'smime.needsPassphrase':
+    'This file has no password. mel only stores protected keys, so choose a passphrase for it.',
+  'smime.wrongPassword': 'Wrong password for this file',
+  'smime.invalid': 'This is not a PKCS#12 file mel can read.',
+  'smime.importFailed': 'Could not import the S/MIME certificate. Try again.',
+  'smime.noKey': 'This file holds no private key that belongs to a certificate in it.',
+  'smime.issuer': 'Issued by',
+  'smime.validUntil': 'Valid until',
+  'smime.exportCert': 'Export certificate',
+  'smime.removeTitle': 'Remove this certificate from mel?',
+  'smime.removeBody':
+    'Mail encrypted to it can no longer be read here. Keep the PKCS#12 file you imported it from.',
   'autocrypt.offer': '{sender} sent their public key along with this message.',
   'autocrypt.offerHint':
     'Saved to the contact, it lets you send {sender} encrypted mail. Check the fingerprint with them if you can.',

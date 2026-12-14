@@ -9,7 +9,7 @@ All three parts are built:
 Everything here was established against the real server and the real code,
 not from the RFCs alone.
 
-S/MIME moved to its own issue (#100). Follow-ups that grew out of this one:
+S/MIME is described in [its own note](smime.md) (issue #100). Follow-ups that grew out of this one:
 Autocrypt (#101, done, see below), WKD lookup (#102, done, see below), Stalwart's encryption at rest (#103, done, see below) and
 generating a key in mel (#104, done, see below).
 

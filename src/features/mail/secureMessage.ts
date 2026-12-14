@@ -1,17 +1,24 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { EmailBody, EmailHeader } from '../../domain/email'
 import { pgpKind, type PgpKind } from '../../domain/pgp'
+import { smimeKind, type SmimeKind } from '../../domain/smime'
 import { keysVersion, onKeysChanged } from '../../services/pgpKeys'
 import type { SecureView } from '../../services/pgpRead'
+import { onSmimeChanged, smimeVersion } from '../../services/smimeKeys'
+
+export type SecureKind = PgpKind | SmimeKind
+
+export const isSmimeKind = (kind: SecureKind): kind is SmimeKind => kind.startsWith('smime')
 
 export interface SecureState {
-  kind: PgpKind | null
+  kind: SecureKind | null
   /** 'pending' while the check runs; null when there is nothing to say. */
   view: SecureView | null | 'pending'
 }
 
 /**
- * What OpenPGP has to say about the open message (issue #63).
+ * What OpenPGP (issue #63) or S/MIME (issue #100) has to say about the open
+ * message.
  *
  * Re-run whenever a key is unlocked, imported or removed, so typing the
  * passphrase into the band opens the message in place. The library is only
@@ -23,30 +30,35 @@ export function useSecureMessage(
   body: EmailBody | null | 'loading',
   ownEmail: string,
 ): SecureState {
-  const version = useSyncExternalStore(onKeysChanged, keysVersion)
+  const pgp = useSyncExternalStore(onKeysChanged, keysVersion)
+  const smime = useSyncExternalStore(onSmimeChanged, smimeVersion)
   const ready = body !== 'loading' && body !== null ? body : null
-  const kind = ready ? pgpKind(ready) : null
-  const key = `${accountId}:${email.id}:${version}`
+  const kind: SecureKind | null = ready ? (pgpKind(ready) ?? smimeKind(ready)) : null
+  const key = `${accountId}:${email.id}:${pgp}:${smime}`
   const [done, setDone] = useState<{ key: string; view: SecureView | null } | null>(null)
   const sender = email.from.length === 1 ? email.from[0]!.email : null
 
   useEffect(() => {
     if (!ready || !kind) return
     let alive = true
-    void import('../../services/pgpRead')
-      .then(({ openSecure }) =>
-        openSecure(accountId, {
-          emailId: email.id,
-          body: ready,
-          kind,
-          // Several From addresses: whose card would the key come from?
-          // Better unchecked than checked against the wrong person.
-          sender,
-          fromSelf: Boolean(sender && sender.toLowerCase() === ownEmail.toLowerCase()),
-        }),
-      )
+    const base = {
+      emailId: email.id,
+      body: ready,
+      // Several From addresses: whose card would the key come from?
+      // Better unchecked than checked against the wrong person.
+      sender,
+      fromSelf: Boolean(sender && sender.toLowerCase() === ownEmail.toLowerCase()),
+    }
+    const view = isSmimeKind(kind)
+      ? import('../../services/smimeRead').then(({ openSmime }) =>
+          openSmime(accountId, { ...base, kind }),
+        )
+      : import('../../services/pgpRead').then(({ openSecure }) =>
+          openSecure(accountId, { ...base, kind }),
+        )
+    void view
       .catch((): SecureView => ({ state: 'unavailable' }))
-      .then((view) => alive && setDone({ key, view }))
+      .then((v) => alive && setDone({ key, view: v }))
     return () => {
       alive = false
     }

@@ -3,6 +3,16 @@ import type { pgp as english } from '../en/pgp'
 export const pgp: Record<keyof typeof english, string> = {
   'compose.encrypt': 'Verschlüsseln',
   'compose.sign': 'Signieren',
+  'compose.securityProtocol': 'Sicherheitsformat der E-Mail',
+  'compose.openPgp': 'OpenPGP',
+  'compose.smime': 'S/MIME',
+  'smime.noCertFor':
+    'Kein verwendbares S/MIME-Zertifikat für {recipients}. Prüfe die Kontaktkarte.',
+  'smime.certLocked': 'Entsperre deinen privaten S/MIME-Schlüssel zum Signieren:',
+  'smime.blindCopy':
+    'Bei S/MIME-Verschlüsselung ist Bcc in einer gemeinsamen Kopie nicht verborgen. Sende diesen Empfängern eine eigene Nachricht.',
+  'smime.noSenderCert':
+    'Kein verwendbares S/MIME-Zertifikat für diese Absenderadresse. Importiere eines unter Einstellungen → Sicherheit.',
   'compose.noKeyFor':
     'Kein OpenPGP-Schlüssel für {recipients} — füge ihn der Kontaktkarte hinzu oder schalte die Verschlüsselung aus.',
   'compose.keyLocked': 'Entsperre deinen OpenPGP-Schlüssel zum Signieren:',
@@ -14,6 +24,37 @@ export const pgp: Record<keyof typeof english, string> = {
   'pgp.hint':
     'Mit deinem eigenen OpenPGP-Schlüssel liest mel an dich verschlüsselte Mails und erkennt deine eigenen Signaturen. Er bleibt auf diesem Gerät — mel hat nichts, wohin es ihn synchronisieren könnte — und bleibt durch seine eigene Passphrase geschützt, unabhängig von der für die Verschlüsselung lokaler Daten.',
   'pgp.none': 'Noch kein Schlüssel.',
+  'smime.viaCa': 'Zertifikat von einer Stelle ausgestellt, der mel vertraut.',
+  'smime.differentCert':
+    'Das Signaturzertifikat stimmt nicht mit dem auf der Kontaktkarte überein. Die Karte wurde nicht geändert.',
+  'smime.unconfirmedCert': 'Das Signaturzertifikat kann diese Absenderadresse nicht bestätigen.',
+  'smime.unknownCert':
+    'Signiert mit einem Zertifikat, für das nichts bürgt: Keine vertrauenswürdige Stelle hat es ausgestellt, und es steht nicht auf der Kontaktkarte des Absenders. Prüfe den Fingerabdruck mit der Person, bevor du es speicherst.',
+  'smime.saveCert': 'Zertifikat beim Kontakt speichern',
+  'smime.certSaved': 'Zertifikat bei {sender} gespeichert',
+  'smime.noCertHint': 'Um sie hier zu lesen, importiere dein S/MIME-Zertifikat.',
+  'smime.unreadable':
+    'Diese S/MIME-Nachricht lässt sich nicht öffnen. Möglicherweise nutzt sie einen anderen Schlüssel oder ein nicht unterstütztes Format.',
+  'smime.section': 'S/MIME-Zertifikat',
+  'smime.hint':
+    'Mit deinem S/MIME-Zertifikat und seinem privaten Schlüssel liest mel an dich verschlüsselte Mails und signiert, was du sendest. Importiere es als PKCS#12-Datei (.p12 oder .pfx). Wie der OpenPGP-Schlüssel bleibt es auf diesem Gerät, geschützt durch eine eigene Passphrase.',
+  'smime.none': 'Noch kein Zertifikat importiert.',
+  'smime.import': 'Zertifikat importieren',
+  'smime.chooseFile': '.p12- oder .pfx-Datei wählen…',
+  'smime.password': 'Passwort der Datei',
+  'smime.needsPassphrase':
+    'Diese Datei hat kein Passwort. mel speichert nur geschützte Schlüssel, wähle also eine Passphrase dafür.',
+  'smime.wrongPassword': 'Falsches Passwort für diese Datei',
+  'smime.invalid': 'Das ist keine PKCS#12-Datei, die mel lesen kann.',
+  'smime.importFailed': 'Das S/MIME-Zertifikat konnte nicht importiert werden. Versuche es erneut.',
+  'smime.noKey':
+    'Diese Datei enthält keinen privaten Schlüssel, der zu einem ihrer Zertifikate gehört.',
+  'smime.issuer': 'Ausgestellt von',
+  'smime.validUntil': 'Gültig bis',
+  'smime.exportCert': 'Zertifikat exportieren',
+  'smime.removeTitle': 'Dieses Zertifikat aus mel entfernen?',
+  'smime.removeBody':
+    'An es verschlüsselte Mails sind hier dann nicht mehr lesbar. Bewahre die PKCS#12-Datei auf, aus der du es importiert hast.',
   'wkd.lookUp': 'Schlüssel online suchen',
   'wkd.looking': 'Wird gesucht…',
   'wkd.found':

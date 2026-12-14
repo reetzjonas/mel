@@ -7,7 +7,7 @@ import type { EmailAddress } from '../../../domain/email'
 import type { ComposeInit } from '../../../domain/compose'
 import type { OutgoingAttachment } from '../../../domain/identity'
 import { isInlineImageType, stillReferenced } from '../../../lib/inlineImages'
-import type { SecureOptions } from '../../../services/pgpWrite'
+import type { SecureOptions, SecureProtocol } from '../../../domain/secureMail'
 import { parseAddresses, type DraftSaveResult } from '../../../services/send'
 
 export interface ComposeForm {
@@ -19,7 +19,7 @@ export interface ComposeForm {
   showCc: boolean
   showBcc: boolean
   subject: string
-  /** What the user asked for; only honoured once they have a key (see `effectiveSecure`). */
+  /** What the user asked for, even when the needed key is unavailable. */
   secure: SecureOptions
   /** Files beside the text. */
   attachments: OutgoingAttachment[]
@@ -58,7 +58,7 @@ export function initialComposeForm(init: ComposeInit): ComposeForm {
     showBcc: Boolean(init.bcc?.length),
     subject: init.subject ?? '',
     // A reply to an encrypted message starts out encrypted.
-    secure: { encrypt: Boolean(init.encrypt), sign: Boolean(init.encrypt) },
+    secure: { protocol: init.encrypt, encrypt: Boolean(init.encrypt), sign: Boolean(init.encrypt) },
     attachments: init.attachments ?? [],
     inlineImages: init.inlineImages ?? [],
   }
@@ -85,9 +85,12 @@ export function composeFormReducer(form: ComposeForm, action: ComposeAction): Co
   }
 }
 
-/** OpenPGP is offered only once the user has a key here (issue #63). */
-export function effectiveSecure(form: ComposeForm, hasKey: boolean): SecureOptions {
-  return hasKey ? form.secure : { encrypt: false, sign: false }
+/** Resolve only the default: losing a key must never downgrade requested protection. */
+export function effectiveSecure(
+  form: ComposeForm,
+  available: readonly SecureProtocol[],
+): SecureOptions & { readonly protocol: SecureProtocol } {
+  return { ...form.secure, protocol: form.secure.protocol ?? available[0] ?? 'pgp' }
 }
 
 /** Every recipient across To, Cc and Bcc — whose keys an encrypted message needs. */

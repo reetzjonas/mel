@@ -10,7 +10,7 @@ import { Tooltip } from '../../ui/Tooltip'
 import { useMobileViewport, useModal } from '../../ui/useModal'
 import { ComposeToolbar } from './ComposeToolbar'
 import { SecurityNotices, SecurityToggles } from './ComposeSecurity'
-import { useHasOwnKey } from './secureSend'
+import { useSecureProtocols } from './secureSend'
 import { InlineImage } from './composeImage'
 import { useCanSend } from './hooks'
 import { AttachmentList } from './compose/AttachmentList'
@@ -39,12 +39,9 @@ export function Compose({
 }) {
   const canSend = useCanSend()
   const { form, dispatch, identities, identity } = useComposeForm(accountId, init)
-  /*
-   * OpenPGP (issue #63). Offered only once the user has a key here; a reply
-   * to an encrypted message starts out encrypted.
-   */
-  const hasKey = useHasOwnKey(accountId)
-  const secure = effectiveSecure(form, hasKey)
+  const protocols = useSecureProtocols(accountId, identity?.email)
+  const secure = effectiveSecure(form, protocols ?? [])
+  const showSecurity = Boolean(protocols?.length || secure.encrypt || secure.sign)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const imageInput = useRef<HTMLInputElement>(null)
@@ -122,18 +119,18 @@ export function Compose({
     onSelectionUpdate: () => setEditRevision((r) => r + 1),
   })
 
+  const checkingOriginal = useQuotedOriginal(editor, init.quoteSource, dispatch)
   const draft = useDraftAutosave({
     accountId,
     init,
     editor,
     form,
     identity,
-    encrypt: secure.encrypt,
+    encrypt: secure.encrypt || checkingOriginal,
     editRevision,
     onError: setError,
     onClose,
   })
-  useQuotedOriginal(editor, init.quoteSource, dispatch)
   const { attach, removeAttachment, insertImages } = useComposeAttachments({
     accountId,
     editor,
@@ -148,6 +145,7 @@ export function Compose({
     form,
     identity,
     secure,
+    checkingOriginal,
     settledDraftId: draft.settledDraftId,
     onError: setError,
     onClose,
@@ -233,7 +231,7 @@ export function Compose({
             <button
               type="button"
               onClick={() => void send()}
-              disabled={busy || !canSend}
+              disabled={busy || !canSend || checkingOriginal}
               title={canSend ? undefined : t('caps.unsupported.submission')}
               className="text-sm font-semibold text-ink-muted hover:text-accent disabled:text-ink-subtle"
             >
@@ -367,8 +365,16 @@ export function Compose({
           <AttachmentList attachments={form.attachments} onRemove={removeAttachment} />
         </div>
 
-        {hasKey && (
-          <SecurityNotices accountId={accountId} value={secure} recipients={allRecipients(form)} />
+        {showSecurity && (
+          <SecurityNotices
+            key={secure.protocol}
+            accountId={accountId}
+            from={identity?.email}
+            value={secure}
+            available={protocols?.includes(secure.protocol)}
+            blindCopy={Boolean(form.bcc.trim())}
+            recipients={allRecipients(form)}
+          />
         )}
         {error && <p className="px-4 py-1 text-sm text-danger">{error}</p>}
 
@@ -386,10 +392,14 @@ export function Compose({
               <Icon name="paperclip" size={16} />
             </button>
           </Tooltip>
-          {hasKey && (
+          {showSecurity && (
             <SecurityToggles
               value={secure}
-              onChange={(value) => dispatch({ type: 'secure', value })}
+              protocols={[...new Set([...(protocols ?? []), secure.protocol])]}
+              onChange={(value) => {
+                setError(null)
+                dispatch({ type: 'secure', value })
+              }}
             />
           )}
           <input
@@ -430,7 +440,7 @@ export function Compose({
               aria-label={t('compose.saveDraft')}
               onClick={() => void draft.saveNow()}
               // An encrypted message is not stored as a draft (see the autosave).
-              disabled={draft.saving || busy || secure.encrypt}
+              disabled={draft.saving || busy || secure.encrypt || checkingOriginal}
               className={`${draft.dirty || draft.draftSaved ? '' : 'ml-auto '}flex min-h-11 min-w-11 items-center justify-center rounded-control p-2 text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50 sm:min-h-0 sm:min-w-0`}
             >
               <Icon name="save" size={16} />

@@ -25,7 +25,7 @@ export function ActionBar({
   threadIds,
   ownEmail,
   body,
-  encryptedMail,
+  opaqueSigned,
   inJunk,
 }: {
   accountId: string
@@ -34,7 +34,7 @@ export function ActionBar({
   threadIds: string[]
   ownEmail: string
   body: EmailBody | null | 'loading'
-  encryptedMail: boolean
+  opaqueSigned: boolean
   inJunk: boolean
 }) {
   const { openCompose, showSnackbar, setFilterSeed } = useUi()
@@ -91,7 +91,9 @@ export function ActionBar({
     // send the quote out in the clear.
     openCompose({
       ...buildReply(accountId, expanded, b, mode, ownEmail),
-      ...(encryptedMail && mode !== 'forward' ? { encrypt: true } : {}),
+      // Unlike the keyboard shortcut, the pane can tell a signed .p7m from
+      // an encrypted one once the CMS object has been read.
+      ...(opaqueSigned ? { encrypt: undefined } : {}),
     })
   }
 

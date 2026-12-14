@@ -1,5 +1,6 @@
 import type { Key, PrivateKey } from 'openpgp'
 import type { OutgoingEmail } from '../domain/identity'
+import type { SecureOptions } from '../domain/secureMail'
 import {
   bodyEntity,
   encryptedEntity,
@@ -15,17 +16,14 @@ import { contactKeysFor, loadOpenpgp, ownKeys, unlockedKeys } from './pgpKeys'
  * returns.
  */
 
-export interface SecureOptions {
-  encrypt: boolean
-  sign: boolean
-}
-
 /** Why a message cannot go out the way it was asked to. */
 export type SecureProblem =
   /** No key of the user's is stored: nothing to sign with, nothing to read the Sent copy with. */
   | { kind: 'noOwnKey' }
   /** Signing needs the key unlocked. */
   | { kind: 'locked' }
+  /** One shared S/MIME envelope would expose the blind copy's certificate identifier. */
+  | { kind: 'blindCopy' }
   /** These recipients have no usable key on their contact card. */
   | { kind: 'missingKeys'; addresses: string[] }
 

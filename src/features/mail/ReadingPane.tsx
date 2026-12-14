@@ -13,6 +13,7 @@ import { useMessageBody } from './readingPane/useMessageBody'
 import { AutocryptNotice } from './AutocryptNotice'
 import { DeliveryNotice } from './DeliveryNotice'
 import { SecureNotice } from './SecureNotice'
+import { isSmimeKind } from './secureMessage'
 
 /*
  * Loaded only once a message actually carries an event: reading the .ics costs
@@ -95,7 +96,7 @@ export function ReadingPane({
         ownEmail={ownEmail}
         threadIds={threadIds}
         body={body}
-        encryptedMail={encryptedMail}
+        opaqueSigned={secure.kind === 'smimeMime' && !encryptedMail}
         inJunk={inJunk}
       />
       <ConversationHeader messages={messages} expanded={expanded} />
@@ -108,7 +109,14 @@ export function ReadingPane({
         {renderSlots(slots.slice(0, splitAt))}
         <MessageHeader expanded={expanded} contacts={contacts} />
         <DeliveryNotice accountId={accountId} emailId={expanded.id} />
-        {secureView && <SecureNotice accountId={accountId} view={secureView} />}
+        {secureView && secure.kind && (
+          <SecureNotice
+            accountId={accountId}
+            view={secureView}
+            smime={isSmimeKind(secure.kind)}
+            sender={expanded.from.length === 1 ? expanded.from[0]! : null}
+          />
+        )}
         {body !== 'loading' && body?.autocrypt && (
           <AutocryptNotice accountId={accountId} email={expanded} body={body} ownEmail={ownEmail} />
         )}

@@ -13,6 +13,7 @@ import { useMobileViewport, useModal } from '../../ui/useModal'
 import { OutboxQueue } from './OutboxQueue'
 import { PgpKeySetting } from './PgpKeySetting'
 import { ServerEncryptionSetting } from './ServerEncryptionSetting'
+import { SmimeSetting } from './SmimeSetting'
 import { ThemeEditor } from './ThemeEditor'
 import { ServerCapabilities } from './ServerCapabilities'
 import { anchorId, settingsTabs, type SettingsAnchor, type SettingsTab } from './tabs'
@@ -300,6 +301,9 @@ export function SettingsDialog({
                 </Section>
                 <Section title={t('pgp.section')} anchor="pgp">
                   <PgpKeySetting accountId={account.id} />
+                </Section>
+                <Section title={t('smime.section')} anchor="smime">
+                  <SmimeSetting accountId={account.id} />
                 </Section>
                 {account.capabilities.serverEncryption && (
                   <Section title={t('ear.section')}>

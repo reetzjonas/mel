@@ -30,6 +30,7 @@ const ENCRYPTED_TABLES = new Set([
   'events',
   'submissions',
   'pgpKeys',
+  'smimeKeys',
 ])
 
 // Which accounts have encryption enabled — kept in memory so the middleware

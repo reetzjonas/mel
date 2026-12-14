@@ -1,8 +1,11 @@
 import { useState, type ReactNode } from 'react'
+import { useUi } from '../../app/store'
+import type { EmailAddress } from '../../domain/email'
 import { formatFingerprint, type SignatureCheck } from '../../domain/pgp'
 import { t, tf } from '../../lib/i18n'
 import { unlockOwnKeys } from '../../services/pgpKeys'
 import type { SecureView } from '../../services/pgpRead'
+import { unlockOwnCertificates } from '../../services/smimeKeys'
 import { Icon, type IconName } from '../../ui/Icon'
 import { inputClass, primaryButtonClass } from '../../ui/styles'
 import { useSettingsRoute } from '../settings/navigation'
@@ -15,7 +18,15 @@ const toneClass: Record<Tone, string> = {
   danger: 'bg-danger-wash text-danger',
 }
 
-export function Band({ tone, icon, children }: { tone: Tone; icon: IconName; children: ReactNode }) {
+export function Band({
+  tone,
+  icon,
+  children,
+}: {
+  tone: Tone
+  icon: IconName
+  children: ReactNode
+}) {
   return (
     <div
       role="status"
@@ -31,20 +42,83 @@ export function Band({ tone, icon, children }: { tone: Tone; icon: IconName; chi
   )
 }
 
-function signatureLine(sig: SignatureCheck | null, encrypted: boolean): ReactNode {
+function signatureLine(sig: SignatureCheck | null, encrypted: boolean, smime: boolean): ReactNode {
   if (!sig) return encrypted ? <p className="text-xs opacity-80">{t('pgp.notSigned')}</p> : null
   if (sig.state === 'valid') {
     return (
-      <p
-        className="font-medium"
-        title={`${t('pgp.fingerprint')}: ${formatFingerprint(sig.fingerprint)}`}
-      >
-        {sig.own ? t('pgp.signedByYou') : tf('pgp.signedBy', { signer: sig.signer })}
-      </p>
+      <>
+        <p
+          className="font-medium"
+          title={`${t('pgp.fingerprint')}: ${formatFingerprint(sig.fingerprint)}`}
+        >
+          {sig.own ? t('pgp.signedByYou') : tf('pgp.signedBy', { signer: sig.signer })}
+        </p>
+        {sig.via === 'ca' && <p className="text-xs opacity-80">{t('smime.viaCa')}</p>}
+      </>
     )
   }
-  if (sig.state === 'unknownKey') return <p className="text-xs opacity-80">{t('pgp.unknownKey')}</p>
+  if (sig.state === 'unknownKey') {
+    const smimeMessage = sig.differentPin
+      ? 'smime.differentCert'
+      : sig.certificate
+        ? 'smime.unknownCert'
+        : 'smime.unconfirmedCert'
+    return <p className="text-xs opacity-80">{t(smime ? smimeMessage : 'pgp.unknownKey')}</p>
+  }
   return null
+}
+
+/*
+ * Trust on first use for S/MIME: a signature by a certificate nothing vouches
+ * for, offered for the sender's card with its fingerprint, never saved
+ * silently. Once on the card, the next message from them reads as signed.
+ */
+function SaveCertificate({
+  accountId,
+  sender,
+  certificate,
+  fingerprint,
+}: {
+  accountId: string
+  sender: EmailAddress
+  certificate: string
+  fingerprint: string
+}) {
+  const { showSnackbar } = useUi()
+  const [busy, setBusy] = useState(false)
+  const who = sender.name?.trim() || sender.email
+  return (
+    <>
+      <p className="mt-1 font-mono text-xs break-all">
+        {t('pgp.fingerprint')}: {formatFingerprint(fingerprint)}
+      </p>
+      <button
+        type="button"
+        disabled={busy}
+        className="mt-1 text-xs font-medium text-accent hover:underline disabled:opacity-50"
+        onClick={() => {
+          setBusy(true)
+          void import('../../services/keyOffer')
+            .then(({ saveOfferedCertificate }) =>
+              saveOfferedCertificate(accountId, sender, certificate),
+            )
+            .then(
+              (outcome) =>
+                showSnackbar({
+                  message:
+                    outcome === 'saved'
+                      ? tf('smime.certSaved', { sender: who })
+                      : t('smime.differentCert'),
+                }),
+              () => showSnackbar({ message: t('autocrypt.addFailed') }),
+            )
+            .finally(() => setBusy(false))
+        }}
+      >
+        {busy ? t('autocrypt.adding') : t('smime.saveCert')}
+      </button>
+    </>
+  )
 }
 
 /**
@@ -58,22 +132,28 @@ function signatureLine(sig: SignatureCheck | null, encrypted: boolean): ReactNod
 export function SecureNotice({
   accountId,
   view,
+  smime,
+  sender,
 }: {
   accountId: string
   view: SecureView | 'pending'
+  /** S/MIME rather than OpenPGP: changes what the user is told to import. */
+  smime: boolean
+  /** The single From address, for saving a signer's certificate to their card. */
+  sender: EmailAddress | null
 }) {
   const { open: openSettings } = useSettingsRoute()
   if (view === 'pending') return null
 
-  if (view.state === 'locked') return <UnlockBand accountId={accountId} />
+  if (view.state === 'locked') return <UnlockBand accountId={accountId} smime={smime} />
   if (view.state === 'noKey') {
     return (
       <Band tone="neutral" icon="lock">
         <p className="font-medium text-ink">{t('pgp.lockedBand')}</p>
-        <p className="text-xs">{t('pgp.noKeyHint')}</p>
+        <p className="text-xs">{smime ? t('smime.noCertHint') : t('pgp.noKeyHint')}</p>
         <button
           type="button"
-          onClick={() => openSettings('security', 'pgp')}
+          onClick={() => openSettings('security', smime ? 'smime' : 'pgp')}
           className="mt-1 text-xs font-medium text-accent hover:underline"
         >
           {t('pgp.openSettings')}
@@ -84,7 +164,7 @@ export function SecureNotice({
   if (view.state === 'undecryptable') {
     return (
       <Band tone="neutral" icon="lock">
-        <p>{t('pgp.undecryptable')}</p>
+        <p>{t(smime ? 'smime.unreadable' : 'pgp.undecryptable')}</p>
       </Band>
     )
   }
@@ -118,14 +198,22 @@ export function SecureNotice({
       icon={encrypted ? 'lock' : 'check'}
     >
       {encrypted && <p className="font-medium">{t('pgp.encrypted')}</p>}
-      {signatureLine(signature, encrypted)}
+      {signatureLine(signature, encrypted, smime)}
+      {signature?.state === 'unknownKey' && signature.certificate && sender && (
+        <SaveCertificate
+          accountId={accountId}
+          sender={sender}
+          certificate={signature.certificate}
+          fingerprint={signature.keyId}
+        />
+      )}
       {partial && <p className="text-xs opacity-80">{t('pgp.partial')}</p>}
       {encrypted && <p className="text-xs opacity-80">{t('pgp.subjectClear')}</p>}
     </Band>
   )
 }
 
-function UnlockBand({ accountId }: { accountId: string }) {
+function UnlockBand({ accountId, smime }: { accountId: string; smime: boolean }) {
   const [pass, setPass] = useState('')
   const [busy, setBusy] = useState(false)
   const [wrong, setWrong] = useState(false)
@@ -140,13 +228,13 @@ function UnlockBand({ accountId }: { accountId: string }) {
           if (!pass) return
           setBusy(true)
           setWrong(false)
-          // A right passphrase re-runs the check by itself (the keys moved);
-          // only a wrong one has anything to show here.
-          void unlockOwnKeys(accountId, pass)
+          const unlock = smime ? unlockOwnCertificates : unlockOwnKeys
+          void unlock(accountId, pass)
             .then((n) => {
               if (!n) setWrong(true)
               else setPass('')
             })
+            .catch(() => setWrong(true))
             .finally(() => setBusy(false))
         }}
       >

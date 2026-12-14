@@ -10,6 +10,8 @@ import {
   resolveCids,
 } from '../../../lib/inlineImages'
 import { pgpMachinery } from '../../../domain/pgp'
+import { smimeMachinery } from '../../../domain/smime'
+import { isSmimeKind } from '../secureMessage'
 import { useImagePolicy } from '../../../lib/imagePolicy'
 import { normalizeImageSender, setImageSender } from '../../../services/imageSenders'
 import { useImageSenders } from '../useImageSenders'
@@ -130,11 +132,14 @@ export function MessageContent({
     secure.kind &&
     body !== 'loading' &&
     body &&
+    secureView !== null &&
     !(
       secureView !== 'pending' &&
       (secureView?.state === 'undecryptable' || secureView?.state === 'unavailable')
     )
-      ? pgpMachinery(body, secure.kind)
+      ? isSmimeKind(secure.kind)
+        ? smimeMachinery(body, secure.kind)
+        : pgpMachinery(body, secure.kind)
       : null
   const listedAttachments =
     shown !== 'loading' && shown
