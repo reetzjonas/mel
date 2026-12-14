@@ -44,7 +44,7 @@ export function Breadcrumb({
         to="/files"
         search={(previous) => ({ ...previous, preview: undefined })}
         {...crumbProps(null, 'root')}
-        className="flex min-h-11 shrink-0 items-center rounded-control px-1.5 py-1 font-medium text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink data-over:bg-accent-wash data-over:text-ink sm:min-h-0"
+        className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control px-1.5 py-1 font-medium text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink data-over:bg-accent-wash data-over:text-ink sm:min-h-0 sm:min-w-0"
       >
         {t('files.root')}
       </Link>
@@ -59,7 +59,7 @@ export function Breadcrumb({
               params={{ folderId: node.id }}
               search={(previous) => ({ ...previous, preview: undefined })}
               {...crumbProps(node.id, node.id)}
-              className="flex min-h-11 items-center truncate rounded-control px-1.5 py-1 text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink data-over:bg-accent-wash data-over:text-ink sm:min-h-0"
+              className="flex min-h-11 min-w-11 items-center justify-center truncate rounded-control px-1.5 py-1 text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink data-over:bg-accent-wash data-over:text-ink sm:min-h-0 sm:min-w-0"
             >
               {nodeLabel(node)}
             </Link>
