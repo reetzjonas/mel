@@ -1,3 +1,4 @@
+import { useMailUi } from '../store'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useUi } from '../../../app/store'
 import type { EmailBody, EmailHeader } from '../../../domain/email'
@@ -36,7 +37,8 @@ export function ActionBar({
   encryptedMail: boolean
   inJunk: boolean
 }) {
-  const { openCompose, showSnackbar, setMessageDetailsOpen, setFilterSeed } = useUi()
+  const { openCompose, showSnackbar, setFilterSeed } = useUi()
+  const setMessageDetailsOpen = useMailUi((s) => s.setMessageDetailsOpen)
   const canSend = useCanSend()
   const navigate = useNavigate()
   const canFilter = useCanFilter()

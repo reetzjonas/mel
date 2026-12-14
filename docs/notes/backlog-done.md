@@ -204,7 +204,7 @@ hidden as soon as a mailbox is open on a narrow layout, so a phone was stuck in
 whatever folder it entered. `features/mail/MailboxDrawer.tsx` shows the same
 `MailboxSidebar` as a left drawer; the trigger sits in the mail list header and
 names the current folder, which on mobile is the only thing that does (the
-sidebar that would show it is off-screen). Open state lives in `app/store.ts`
+sidebar that would show it is off-screen). Open state lives in `features/mail/store.ts`
 because trigger and drawer are siblings — the trigger is in the `$mailboxId`
 route, the drawer in the `/mail` layout above it.
 Three details: the drawer closes on clicks that reach an `<a>`, which is what
@@ -249,7 +249,7 @@ headers and every raw header, with "copy headers" and "save original (.eml)".
   Reported from a real account. The method must be preceded by a separator —
   written as a character class rather than a lookbehind, since Safari below 16.4
   throws on lookbehind while *parsing* the file and takes the app down with it.
-- **The open dialog lives in `app/store.ts` (`messageDetailsOpen`)**, not in
+- **The open dialog lives in `features/mail/store.ts` (`messageDetailsOpen`)**, not in
   component state: the mail shortcuts are single keys, and `e` would otherwise
   archive the message *behind* the dialog and navigate away under it. The same
   guard now covers the help overlay. The ReadingPane closes the flag on unmount

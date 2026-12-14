@@ -1,5 +1,5 @@
+import { useMailUi } from './store'
 import { useRef } from 'react'
-import { useUi } from '../../app/store'
 import type { Account } from '../../domain/account'
 import type { Mailbox } from '../../domain/mailbox'
 import { t } from '../../lib/i18n'
@@ -15,8 +15,8 @@ import { MailboxSidebar } from './MailboxSidebar'
  * Desktop keeps the sidebar and never opens this.
  */
 export function MailboxDrawer({ account, mailboxes }: { account: Account; mailboxes: Mailbox[] }) {
-  const open = useUi((s) => s.folderDrawerOpen)
-  const setOpen = useUi((s) => s.setFolderDrawerOpen)
+  const open = useMailUi((s) => s.folderDrawerOpen)
+  const setOpen = useMailUi((s) => s.setFolderDrawerOpen)
   const panel = useRef<HTMLDivElement>(null)
 
   useModal({ panel, onClose: () => setOpen(false), enabled: open })

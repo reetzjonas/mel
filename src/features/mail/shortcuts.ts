@@ -1,3 +1,4 @@
+import { useMailUi } from './store'
 import { useEffect, useRef } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useUi } from '../../app/store'
@@ -47,7 +48,7 @@ export function useMailShortcuts(ctx: Ctx) {
       const ui = useUi.getState()
       // Anything modal swallows them: a single key acting on the message behind
       // an open dialog is never what the keypress meant.
-      if (ui.compose || ui.messageDetailsOpen || ui.helpOpen) return
+      if (ui.compose || useMailUi.getState().messageDetailsOpen || ui.helpOpen) return
 
       const backToList = () => {
         if (mailboxId)

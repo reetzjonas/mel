@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useUi } from '../app/store'
+import { conversationView } from '../lib/conversationView'
 import type { FileNode } from '../domain/file'
 import { db } from '../storage/db'
 import { sealPlain } from '../storage/envelope'
@@ -176,7 +176,7 @@ describe('a field with a push of its own already queued', () => {
 
     expect(localStorage.getItem('mel:theme')).toBe('light')
     // A field with nothing queued still applies normally.
-    expect(useUi.getState().conversationView).toBe(false)
+    expect(conversationView()).toBe(false)
   })
 
   it('protects a push that is already inflight, not only a pending one', async () => {

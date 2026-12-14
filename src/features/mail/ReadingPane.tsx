@@ -1,5 +1,5 @@
+import { useMailUi } from './store'
 import { lazy, Suspense, useEffect } from 'react'
-import { useUi } from '../../app/store'
 import type { EmailHeader } from '../../domain/email'
 import { useContactsByEmail, useMailboxes } from './hooks'
 import type { ThreadSlot } from './conversations'
@@ -38,7 +38,7 @@ export function ReadingPane({
   const contacts = useContactsByEmail(accountId)
   const { body, secure, encryptedMail } = useMessageBody(accountId, expanded, ownEmail)
   const secureView = secure.view
-  const { messageDetailsOpen, setMessageDetailsOpen } = useUi()
+  const { messageDetailsOpen, setMessageDetailsOpen } = useMailUi()
   const mailboxes = useMailboxes(accountId)
   const junkId = mailboxes?.find((m) => m.role === 'junk')?.id
   const inJunk = Boolean(junkId && expanded.mailboxIds[junkId])

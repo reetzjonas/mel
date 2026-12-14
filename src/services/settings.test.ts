@@ -18,6 +18,7 @@ vi.mock('../sync/outbox', () => ({
 }))
 
 const { useUi } = await import('../app/store')
+const { conversationView, setConversationView } = await import('../lib/conversationView')
 const { setThemeTuning } = await import('../lib/themeTuning')
 const { applyHiddenCalendarsSilently } = await import('../lib/hiddenCalendars')
 const { prefKey } = await import('../lib/preferences')
@@ -31,7 +32,7 @@ beforeEach(async () => {
   await db.accounts.clear()
   localStorage.clear()
   enqueued.length = 0
-  useUi.setState({ conversationView: true })
+  setConversationView(true)
   setThemeTuning(null)
 })
 
@@ -39,7 +40,7 @@ describe('collectLocalSettings', () => {
   it('reads every synced value fresh from where it actually lives', () => {
     localStorage.setItem('mel:theme', 'dark')
     localStorage.setItem('mel:lang', 'de')
-    useUi.getState().setConversationView(false)
+    setConversationView(false)
     applyHiddenCalendarsSilently(ACC, ['cal-1'])
 
     const collected = collectLocalSettings(ACC)
@@ -70,7 +71,7 @@ describe('applySettingsSilently', () => {
     })
 
     expect(localStorage.getItem('mel:theme')).toBe('dark')
-    expect(useUi.getState().conversationView).toBe(false)
+    expect(conversationView()).toBe(false)
     expect(localStorage.getItem(prefKey.hiddenCalendars(ACC))).toBe('["cal-9"]')
   })
 
@@ -83,7 +84,7 @@ describe('applySettingsSilently', () => {
       }),
     ).not.toThrow()
     expect(localStorage.getItem('mel:theme')).toBeNull()
-    expect(useUi.getState().conversationView).toBe(true) // unchanged
+    expect(conversationView()).toBe(true) // unchanged
   })
 
   it('never enqueues a push of its own — applying is not the same as changing', async () => {
