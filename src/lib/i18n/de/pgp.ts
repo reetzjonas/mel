@@ -13,7 +13,31 @@ export const pgp: Record<keyof typeof english, string> = {
   'pgp.section': 'OpenPGP-Schlüssel',
   'pgp.hint':
     'Mit deinem eigenen OpenPGP-Schlüssel liest mel an dich verschlüsselte Mails und erkennt deine eigenen Signaturen. Er bleibt auf diesem Gerät — mel hat nichts, wohin es ihn synchronisieren könnte — und bleibt durch seine eigene Passphrase geschützt, unabhängig von der für die Verschlüsselung lokaler Daten.',
-  'pgp.none': 'Noch kein Schlüssel importiert.',
+  'pgp.none': 'Noch kein Schlüssel.',
+  'wkd.lookUp': 'Schlüssel online suchen',
+  'wkd.looking': 'Wird gesucht…',
+  'wkd.found':
+    '{address} veröffentlicht diesen Schlüssel. Prüfe den Fingerabdruck wenn möglich mit der Person und speichere ihn dann, um ihn zu nutzen.',
+  'wkd.nothing': 'Kein neuer Schlüssel für {address} veröffentlicht.',
+  'wkd.unreachable':
+    'Für {address} ließ sich kein Schlüssel suchen: Du bist offline, oder die Domain bietet kein Schlüsselverzeichnis an.',
+  'wkd.differs':
+    'Der für {address} veröffentlichte Schlüssel ist nicht der aus deinen Kontakten. Deine Kontakte bleiben, wie sie sind.',
+  'pgp.generate': 'Schlüssel erzeugen',
+  'pgp.generating': 'Wird erzeugt…',
+  'pgp.generateHint':
+    'Der neue Schlüssel entsteht auf diesem Gerät und wird mit der Passphrase geschützt, die du hier wählst. Nimm die Adresse, von der du Mails sendest, damit andere an sie verschlüsseln können.',
+  'pgp.generateFailed': 'Der Schlüssel konnte nicht erzeugt werden',
+  'pgp.name': 'Name',
+  'pgp.email': 'E-Mail-Adresse',
+  'pgp.revocationHint':
+    'Mit dem Widerrufszertifikat kannst du anderen mitteilen, dass der Schlüssel nicht mehr gilt — auch wenn du den Schlüssel oder seine Passphrase verlierst. Bewahre es getrennt vom Schlüssel auf.',
+  'pgp.exportRevocation': 'Widerrufszertifikat speichern',
+  'pgp.backupNeeded': 'Dein OpenPGP-Schlüssel ist nicht gesichert',
+  'pgp.backupHint':
+    'Dieser Browser hat die einzige Kopie deines geheimen Schlüssels. Werden seine Daten gelöscht oder geht das Gerät verloren, sind an diesen Schlüssel verschlüsselte Mails für immer unlesbar. Exportiere ihn und bewahre die Datei sicher und getrennt von diesem Gerät auf — sie bleibt durch deine Passphrase geschützt.',
+  'pgp.removeUnsaved':
+    'Dieses Gerät hat die einzige Kopie dieses Schlüssels, und er wurde nie exportiert. Wird er entfernt, sind alle an ihn verschlüsselten Nachrichten endgültig unlesbar.',
   'pgp.import': 'Schlüssel importieren',
   'pgp.importPaste': 'Geheimen Schlüssel einfügen (ASCII-Armor) oder Datei wählen',
   'pgp.chooseFile': 'Datei wählen…',

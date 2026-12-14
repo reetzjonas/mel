@@ -1,30 +1,93 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef, useState, useSyncExternalStore } from 'react'
-import type { KeyInfo, OwnKey } from '../../domain/pgp'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { needsBackup, type KeyInfo, type OwnKey } from '../../domain/pgp'
 import { KeyFacts } from '../pgp/KeyFacts'
 import { t } from '../../lib/i18n'
 import { saveBlob } from '../../lib/saveBlob'
 import {
+  generateOwnKey,
   importOwnKey,
   inspectSecretKey,
   isUnlocked,
   keysVersion,
   lockOwnKeys,
+  markExported,
   onKeysChanged,
   ownKeys,
   publicArmor,
   removeOwnKey,
   type SecretKeyCheck,
 } from '../../services/pgpKeys'
+import { getIdentities } from '../../services/send'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
+import { Icon } from '../../ui/Icon'
+import { Tooltip } from '../../ui/Tooltip'
 import { inputClass, primaryButtonClass, secondaryButtonClass } from '../../ui/styles'
+import { useSettingsRoute } from './navigation'
+
+const fileBase = (own: OwnKey) => own.fingerprint.slice(-16).toUpperCase()
+
+/*
+ * The stored form is still sealed by its own passphrase, so this hands out
+ * exactly what was imported or generated: nothing mel can open alone.
+ */
+function exportSecret(accountId: string, own: OwnKey) {
+  saveBlob(new Blob([own.armored], { type: 'application/pgp-keys' }), `${fileBase(own)}.secret.asc`)
+  void markExported(accountId, own.fingerprint)
+}
+
+/*
+ * Its own file, never appended to the secret key's: importing a file that
+ * holds both would revoke the key on the spot.
+ */
+function exportRevocation(own: OwnKey, revocation: string) {
+  saveBlob(
+    new Blob([revocation], { type: 'application/pgp-keys' }),
+    `${fileBase(own)}.revocation.asc`,
+  )
+}
+
+/**
+ * The backup step of a generated key (issue #104). Not a step of the form
+ * that made it but part of the key's card, so closing the dialog does not
+ * skip it: it stays until the secret key has been exported.
+ */
+function BackupBand({ accountId, own }: { accountId: string; own: OwnKey }) {
+  const revocation = own.revocation
+  return (
+    <div role="alert" className="space-y-2 rounded-control bg-danger-wash p-3 text-sm text-danger">
+      <p className="font-medium">{t('pgp.backupNeeded')}</p>
+      <p>{t('pgp.backupHint')}</p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={primaryButtonClass}
+          onClick={() => exportSecret(accountId, own)}
+        >
+          {t('pgp.exportSecret')}
+        </button>
+        {revocation && (
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => exportRevocation(own, revocation)}
+          >
+            {t('pgp.exportRevocation')}
+          </button>
+        )}
+      </div>
+      {revocation && <p className="text-xs">{t('pgp.revocationHint')}</p>}
+    </div>
+  )
+}
 
 function KeyCard({ accountId, own }: { accountId: string; own: OwnKey }) {
   useSyncExternalStore(onKeysChanged, keysVersion)
   const open = isUnlocked(accountId, own.fingerprint)
   const [removing, setRemoving] = useState(false)
   const name = own.userIds[0] ?? own.fingerprint.slice(-16)
-  const fileBase = own.fingerprint.slice(-16).toUpperCase()
+  const unsaved = needsBackup(own)
+  const revocation = own.revocation
   return (
     <li className="space-y-2 rounded-control border border-line p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -36,6 +99,7 @@ function KeyCard({ accountId, own }: { accountId: string; own: OwnKey }) {
         </span>
       </div>
       <KeyFacts info={own} />
+      {unsaved && <BackupBand accountId={accountId} own={own} />}
       <div className="flex flex-wrap gap-2">
         {open && (
           <button
@@ -51,26 +115,33 @@ function KeyCard({ accountId, own }: { accountId: string; own: OwnKey }) {
           className={secondaryButtonClass}
           onClick={() =>
             void publicArmor(own).then((armor) =>
-              saveBlob(new Blob([armor], { type: 'application/pgp-keys' }), `${fileBase}.pub.asc`),
+              saveBlob(
+                new Blob([armor], { type: 'application/pgp-keys' }),
+                `${fileBase(own)}.pub.asc`,
+              ),
             )
           }
         >
           {t('pgp.exportPublic')}
         </button>
-        {/* The stored form is still sealed by its own passphrase, so this
-            hands out exactly what was imported — nothing mel can open alone. */}
-        <button
-          type="button"
-          className={secondaryButtonClass}
-          onClick={() =>
-            saveBlob(
-              new Blob([own.armored], { type: 'application/pgp-keys' }),
-              `${fileBase}.secret.asc`,
-            )
-          }
-        >
-          {t('pgp.exportSecret')}
-        </button>
+        {!unsaved && (
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => exportSecret(accountId, own)}
+          >
+            {t('pgp.exportSecret')}
+          </button>
+        )}
+        {!unsaved && revocation && (
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => exportRevocation(own, revocation)}
+          >
+            {t('pgp.exportRevocation')}
+          </button>
+        )}
         <button
           type="button"
           className="rounded-control border border-danger px-3 py-2 text-sm text-danger transition-colors hover:bg-danger-wash"
@@ -82,7 +153,7 @@ function KeyCard({ accountId, own }: { accountId: string; own: OwnKey }) {
       {removing && (
         <ConfirmDialog
           title={t('pgp.removeTitle')}
-          message={t('pgp.removeBody')}
+          message={unsaved ? t('pgp.removeUnsaved') : t('pgp.removeBody')}
           cancelLabel={t('pgp.cancel')}
           confirmLabel={t('pgp.remove')}
           onClose={() => setRemoving(false)}
@@ -248,10 +319,138 @@ function ImportForm({ accountId, onDone }: { accountId: string; onDone: () => vo
   )
 }
 
-/** Settings → Security: the user's own OpenPGP key (issue #63). */
+/**
+ * Making a new key (issue #104): who it is for and its passphrase. The
+ * backup step follows on the key's card (`BackupBand`): until then mel holds
+ * the only copy of something that cannot be re-created, in a browser profile
+ * one "clear site data" away from losing it.
+ */
+function GenerateForm({ accountId, onDone }: { accountId: string; onDone: () => void }) {
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [pass, setPass] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    void getIdentities(accountId).then(
+      ([first]) => {
+        if (cancelled || !first) return
+        setName((v) => v || first.name)
+        setEmail((v) => v || first.email)
+      },
+      // Offline: the fields stay empty for the user to fill in.
+      () => {},
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [accountId])
+
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        setError(null)
+        if (pass !== confirm) {
+          setError(t('pgp.mismatch'))
+          return
+        }
+        setBusy(true)
+        void generateOwnKey(accountId, { name, email }, pass).then(onDone, () => {
+          setError(t('pgp.generateFailed'))
+          setBusy(false)
+        })
+      }}
+    >
+      <p className="text-sm text-ink-muted">{t('pgp.generateHint')}</p>
+      <input
+        className={inputClass}
+        aria-label={t('pgp.name')}
+        placeholder={t('pgp.name')}
+        autoComplete="name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <input
+        type="email"
+        required
+        className={inputClass}
+        aria-label={t('pgp.email')}
+        placeholder={t('pgp.email')}
+        autoComplete="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+      />
+      <input
+        type="password"
+        className={inputClass}
+        aria-label={t('pgp.passphrase')}
+        placeholder={t('pgp.passphrase')}
+        autoComplete="new-password"
+        value={pass}
+        onChange={(e) => setPass(e.target.value)}
+      />
+      <input
+        type="password"
+        className={inputClass}
+        aria-label={t('pgp.confirm')}
+        placeholder={t('pgp.confirm')}
+        autoComplete="new-password"
+        value={confirm}
+        onChange={(e) => setConfirm(e.target.value)}
+      />
+      {error && <p className="text-sm text-danger">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="submit"
+          disabled={busy || !pass || !email.trim()}
+          className={primaryButtonClass}
+        >
+          {busy ? t('pgp.generating') : t('pgp.generate')}
+        </button>
+        <button type="button" className={secondaryButtonClass} onClick={onDone}>
+          {t('pgp.cancel')}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/**
+ * Shell header: a key that exists only in this browser profile. Stays until
+ * the secret key is exported, like the storage warning stays until there is
+ * room again.
+ */
+export function PgpBackupWarning({ accountId }: { accountId: string }) {
+  const unsaved = useLiveQuery(
+    async () => (await ownKeys(accountId)).some(needsBackup),
+    [accountId],
+  )
+  const { open } = useSettingsRoute()
+  if (!unsaved) return null
+  const label = t('pgp.backupNeeded')
+  return (
+    <Tooltip label={label}>
+      <button
+        type="button"
+        aria-label={label}
+        onClick={() => open('security', 'pgp')}
+        className="flex min-h-11 min-w-11 items-center justify-center rounded-control bg-danger-wash px-2 py-1.5 text-danger transition-colors hover:bg-danger hover:text-canvas sm:min-h-0 sm:min-w-0"
+      >
+        <Icon name="key" size={15} />
+      </button>
+    </Tooltip>
+  )
+}
+
+/** Settings → Security: the user's own OpenPGP key (issues #63, #104). */
 export function PgpKeySetting({ accountId }: { accountId: string }) {
   const keys = useLiveQuery(() => ownKeys(accountId), [accountId])
-  const [importing, setImporting] = useState(false)
+  const [mode, setMode] = useState<'import' | 'generate' | null>(null)
   return (
     <div className="space-y-3">
       <p className="text-sm text-ink-muted">{t('pgp.hint')}</p>
@@ -262,14 +461,23 @@ export function PgpKeySetting({ accountId }: { accountId: string }) {
           ))}
         </ul>
       ) : (
-        keys && !importing && <p className="text-sm text-ink-muted">{t('pgp.none')}</p>
+        keys && !mode && <p className="text-sm text-ink-muted">{t('pgp.none')}</p>
       )}
-      {importing ? (
-        <ImportForm accountId={accountId} onDone={() => setImporting(false)} />
-      ) : (
-        <button type="button" className={secondaryButtonClass} onClick={() => setImporting(true)}>
-          {t('pgp.import')}
-        </button>
+      {mode === 'import' && <ImportForm accountId={accountId} onDone={() => setMode(null)} />}
+      {mode === 'generate' && <GenerateForm accountId={accountId} onDone={() => setMode(null)} />}
+      {!mode && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={secondaryButtonClass} onClick={() => setMode('import')}>
+            {t('pgp.import')}
+          </button>
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => setMode('generate')}
+          >
+            {t('pgp.generate')}
+          </button>
+        </div>
       )}
     </div>
   )

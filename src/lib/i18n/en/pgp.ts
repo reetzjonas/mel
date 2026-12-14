@@ -10,7 +10,22 @@ export const pgp = {
   'pgp.section': 'OpenPGP key',
   'pgp.hint':
     'Your own OpenPGP key reads mail encrypted to you and recognises your own signatures. It stays on this device — mel has nowhere to sync it to — and it is kept protected by its own passphrase, separate from the one for encrypting local data.',
-  'pgp.none': 'No key imported yet.',
+  'pgp.none': 'No key yet.',
+  'pgp.generate': 'Generate key',
+  'pgp.generating': 'Generating…',
+  'pgp.generateHint':
+    'A new key is made on this device and protected by the passphrase you choose here. Use the address you send mail from, so others can encrypt to it.',
+  'pgp.generateFailed': 'Could not generate the key',
+  'pgp.name': 'Name',
+  'pgp.email': 'Email address',
+  'pgp.revocationHint':
+    'The revocation certificate lets you tell others the key is no longer valid, even if you lose the key or its passphrase. Keep it separate from the key.',
+  'pgp.exportRevocation': 'Save revocation certificate',
+  'pgp.backupNeeded': 'Your OpenPGP key has not been backed up',
+  'pgp.backupHint':
+    'This browser holds the only copy of your secret key. If its data is cleared, or this device is lost, mail encrypted to this key can never be read again. Export it and keep the file somewhere safe, away from this device — it stays protected by your passphrase.',
+  'pgp.removeUnsaved':
+    'This device holds the only copy of this key, and it has never been exported. Removing it makes every message encrypted to it unreadable, for good.',
   'pgp.import': 'Import key',
   'pgp.importPaste': 'Paste your secret key (ASCII armor) or choose a file',
   'pgp.chooseFile': 'Choose file…',
@@ -64,6 +79,15 @@ export const pgp = {
   'pgp.unavailable':
     'Could not load what is needed to check this message’s encryption or signature.',
   'pgp.checking': 'Checking…',
+  'wkd.lookUp': 'Look up key online',
+  'wkd.looking': 'Looking up…',
+  'wkd.found':
+    '{address} publishes this key. Check the fingerprint with them if you can, then save it to use it.',
+  'wkd.nothing': 'No new key published for {address}.',
+  'wkd.unreachable':
+    'Could not look up a key for {address}: you are offline, or the domain does not offer a key directory.',
+  'wkd.differs':
+    'The key published for {address} is not the one in your contacts. Your contacts stay as they are.',
   'autocrypt.offer': '{sender} sent their public key along with this message.',
   'autocrypt.offerHint':
     'Saved to the contact, it lets you send {sender} encrypted mail. Check the fingerprint with them if you can.',

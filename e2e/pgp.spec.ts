@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import * as openpgp from 'openpgp'
 import PostalMime from 'postal-mime'
@@ -700,5 +701,221 @@ test("a key in an Autocrypt header can be added to the sender's contact", async 
       ['Email/set', { accountId: ids.mail, destroy: [emailId] }, 'd'],
       ['ContactCard/set', { accountId: ids.contacts, destroy: cards }, 'c'],
     ])
+  }
+})
+
+/*
+ * Generating a key (#104): it is protected by the passphrase from the start,
+ * and until its secret half has been exported the key's card and the header
+ * keep saying this browser holds the only copy. The files are checked outside
+ * mel: the secret key opens only with the passphrase, and the revocation
+ * certificate revokes that very key.
+ */
+test('a generated key asks to be backed up until its secret key is exported', async ({ page }) => {
+  await login(page)
+  await page.goto('/mail?settings=security')
+  await page.getByRole('button', { name: 'Generate key' }).click()
+  // Filled in from the account's sending identity.
+  await expect(page.getByRole('textbox', { name: 'Email address' })).toHaveValue(ALICE[0], {
+    timeout: 15_000,
+  })
+  await page.getByRole('textbox', { name: 'Key passphrase', exact: true }).fill(PASS)
+  await page.getByRole('textbox', { name: 'Repeat key passphrase' }).fill('typo')
+  await page.getByRole('button', { name: 'Generate key' }).click()
+  await expect(page.getByText('Passphrases do not match')).toBeVisible()
+  await page.getByRole('textbox', { name: 'Repeat key passphrase' }).fill(PASS)
+  await page.getByRole('button', { name: 'Generate key' }).click()
+
+  const band = page.getByRole('alert').filter({ hasText: 'has not been backed up' })
+  await expect(band).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Unlocked for this session')).toBeVisible()
+
+  // Closing the dialog does not skip the backup: the header keeps asking.
+  await page.getByRole('button', { name: 'Close settings' }).click()
+  const warning = page.getByRole('button', { name: 'Your OpenPGP key has not been backed up' })
+  await expect(warning).toBeVisible()
+  await warning.click()
+  await expect(band).toBeVisible()
+
+  const revocationFile = page.waitForEvent('download')
+  await band.getByRole('button', { name: 'Save revocation certificate' }).click()
+  const revocation = readFileSync(await (await revocationFile).path(), 'utf8')
+  const secretFile = page.waitForEvent('download')
+  await band.getByRole('button', { name: 'Export secret key' }).click()
+  const secret = readFileSync(await (await secretFile).path(), 'utf8')
+
+  await expect(band).toHaveCount(0)
+  await page.getByRole('button', { name: 'Close settings' }).click()
+  await expect(warning).toHaveCount(0)
+
+  const key = await openpgp.readPrivateKey({ armoredKey: secret })
+  expect(key.getUserIDs().join()).toContain(ALICE[0])
+  expect(key.isDecrypted()).toBe(false)
+  await openpgp.decryptKey({ privateKey: key, passphrase: PASS })
+  const { publicKey } = await openpgp.revokeKey({
+    key: key.toPublic(),
+    revocationCertificate: revocation,
+    format: 'object',
+  })
+  expect(await publicKey.isRevoked()).toBe(true)
+})
+
+/** Bob sends Alice a plain message through the server, so it is delivered rather than imported. */
+async function sendAsBob(request: APIRequestContext, subject: string, text: string) {
+  const bob = { Authorization: `Basic ${btoa('bob@localhost:korrekt-pferd-batterie-bob')}` }
+  const session = (await (
+    await request.get('http://localhost:8080/jmap/session', { headers: bob })
+  ).json()) as { primaryAccounts: Record<string, string> }
+  const accountId = session.primaryAccounts['urn:ietf:params:jmap:mail']!
+  const call = async (methodCalls: unknown[]) =>
+    (
+      (await (
+        await request.post('http://localhost:8080/jmap', {
+          headers: bob,
+          data: {
+            using: [
+              'urn:ietf:params:jmap:core',
+              'urn:ietf:params:jmap:mail',
+              'urn:ietf:params:jmap:submission',
+            ],
+            methodCalls,
+          },
+        })
+      ).json()) as { methodResponses: [string, Record<string, unknown>][] }
+    ).methodResponses
+  const [[, drafts], [, identities]] = await call([
+    ['Mailbox/query', { accountId, filter: { role: 'drafts' } }, 'm'],
+    ['Identity/get', { accountId }, 'i'],
+  ])
+  const mailboxId = (drafts!['ids'] as string[])[0]!
+  const identityId = (identities!['list'] as { id: string }[])[0]!.id
+  await call([
+    [
+      'Email/set',
+      {
+        accountId,
+        create: {
+          e: {
+            mailboxIds: { [mailboxId]: true },
+            from: [{ email: 'bob@localhost' }],
+            to: [{ email: ALICE[0] }],
+            subject,
+            bodyValues: { b: { value: text } },
+            textBody: [{ partId: 'b', type: 'text/plain' }],
+          },
+        },
+      },
+      'e',
+    ],
+    [
+      'EmailSubmission/set',
+      { accountId, create: { s: { identityId, emailId: '#e' } }, onSuccessDestroyEmail: ['#s'] },
+      's',
+    ],
+  ])
+}
+
+/** Stalwart's own objects, as Alice: what the settings say and which keys she has uploaded. */
+async function atRest(request: APIRequestContext, methodCalls: unknown[]) {
+  const res = await request.post('http://localhost:8080/jmap', {
+    headers,
+    data: { using: ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'], methodCalls },
+  })
+  return ((await res.json()) as { methodResponses: [string, Record<string, unknown>][] })
+    .methodResponses
+}
+
+/*
+ * The server encrypting incoming mail (#103): turned on in Settings with the
+ * imported key, a message Bob sends is stored as PGP/MIME on the server, and
+ * mel reads it with the key; turned off again, the server says Disabled.
+ */
+test('mail encrypted by the server on arrival opens in mel, and it can be turned off', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000)
+  const ids = await accountIds(request)
+  const subject = `e2e-at-rest-${Date.now()}`
+  const alice = (await openpgp.generateKey({ userIDs: [{ email: ALICE[0] }], format: 'object' }))
+    .privateKey
+  let emailId: string | undefined
+  try {
+    await login(page)
+    await importInSettings(page, alice)
+    await page.goto('/mail?settings=security')
+    await page.getByRole('button', { name: 'Encrypt incoming mail' }).click()
+    await expect(page.getByText('cannot search the text of new messages')).toBeVisible()
+    await page
+      .getByRole('dialog')
+      .last()
+      .getByRole('button', { name: 'Encrypt incoming mail' })
+      .click()
+    await expect(page.getByText('Incoming mail is encrypted to this key')).toBeVisible({
+      timeout: 15_000,
+    })
+    // The key's own card and the server section both name the same key, and
+    // mel holds it, so there is no warning that new mail is unreadable here.
+    await expect(page.getByText(alice.getFingerprint().slice(-4).toUpperCase())).toHaveCount(2)
+    await expect(page.getByText('mel does not hold this key')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Close settings' }).click()
+
+    await sendAsBob(request, subject, 'Nur mit dem Schlüssel lesbar.')
+    await expect
+      .poll(
+        async () => {
+          const [[, q]] = await jmap(request, [
+            ['Email/query', { accountId: ids.mail, filter: { subject } }, 'q'],
+          ])
+          emailId = (q!['ids'] as string[])[0]
+          return emailId
+        },
+        { timeout: 20_000 },
+      )
+      .toBeTruthy()
+    const [[, got]] = await jmap(request, [
+      ['Email/get', { accountId: ids.mail, ids: [emailId], properties: ['bodyStructure'] }, 'g'],
+    ])
+    const stored = (got!['list'] as { bodyStructure: { type: string } }[])[0]!
+    expect(stored.bodyStructure.type).toBe('multipart/encrypted')
+
+    await page
+      .getByRole('button', { name: new RegExp(subject) })
+      .first()
+      .click()
+    // Opening settings by URL reloaded the page, and the unlocked key with it.
+    await expect(page.getByText('This message is encrypted')).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('textbox', { name: 'Key passphrase' }).fill(PASS)
+    await page.getByRole('button', { name: 'Unlock' }).click()
+    const frame = page.frameLocator('iframe[title="Message content"]')
+    await expect(frame.getByText('Nur mit dem Schlüssel lesbar.')).toBeVisible({ timeout: 15_000 })
+
+    await page.goto('/mail?settings=security')
+    await page.getByRole('button', { name: 'Stop encrypting' }).click()
+    await page.getByRole('dialog').last().getByRole('button', { name: 'Stop encrypting' }).click()
+    await expect(page.getByRole('button', { name: 'Encrypt incoming mail' })).toBeVisible({
+      timeout: 15_000,
+    })
+    const [[, settings], [, keys]] = await atRest(request, [
+      ['x:AccountSettings/get', { ids: ['singleton'], properties: ['encryptionAtRest'] }, 'g'],
+      ['x:PublicKey/query', {}, 'q'],
+    ])
+    expect(settings!['list']).toEqual([
+      expect.objectContaining({ encryptionAtRest: { '@type': 'Disabled' } }),
+    ])
+    expect(keys!['ids']).toEqual([])
+  } finally {
+    const [, [, keys]] = await atRest(request, [
+      [
+        'x:AccountSettings/set',
+        { update: { singleton: { encryptionAtRest: { '@type': 'Disabled' } } } },
+        'u',
+      ],
+      ['x:PublicKey/query', {}, 'q'],
+    ])
+    await atRest(request, [['x:PublicKey/set', { destroy: keys!['ids'] }, 'd']])
+    if (emailId) {
+      await jmap(request, [['Email/set', { accountId: ids.mail, destroy: [emailId] }, 'd']])
+    }
   }
 })

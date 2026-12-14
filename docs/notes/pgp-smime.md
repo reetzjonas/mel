@@ -10,8 +10,8 @@ Everything here was established against the real server and the real code,
 not from the RFCs alone.
 
 S/MIME moved to its own issue (#100). Follow-ups that grew out of this one:
-Autocrypt (#101, done, see below), WKD lookup (#102), Stalwart's encryption at rest (#103) and
-generating a key in mel (#104).
+Autocrypt (#101, done, see below), WKD lookup (#102, done, see below), Stalwart's encryption at rest (#103, done, see below) and
+generating a key in mel (#104, done, see below).
 
 ## Part 1: keys on the card (done)
 
@@ -269,6 +269,90 @@ Tests: `domain/autocrypt.test.ts` (parsing), `services/autocrypt.test.ts`
 whose raw copy at Bob carries the minimal key, plus a received header saved
 to a new card through the band.
 
+## Web Key Directory (issue #102, done)
+
+A recipient without a key on their card can be looked up in their domain's
+Web Key Directory (draft-koch-openpgp-webkey-service).
+
+- `domain/wkd.ts` builds both URLs: the advanced method
+  (`openpgpkey.<domain>/.well-known/openpgpkey/<domain>/hu/<hash>?l=<local>`)
+  first, then the direct method. The direct one is tried only when the
+  advanced host does not answer at all. A 404 there is a real answer ("no
+  key"), not a reason to fall back. The hash is SHA-1 of the local part with
+  only ASCII lowered, in z-base-32. The test pins the draft's own example.
+- `services/wkd.ts` fetches the key and keeps only keys whose user id names
+  the address, because a directory may return more than was asked for. It
+  never stores anything. It hands the key to `services/keyOffer.ts`, the same
+  offer the Autocrypt band uses (split out of `autocrypt.ts` for this): add to
+  the card, nothing when the card already holds that fingerprint, or a
+  warning when the card holds a different key.
+- **Never encrypted to directly.** Compose reads keys from the contacts only.
+  The lookup sits in compose's "no key for ..." line and on a contact card
+  that has an address but no PGP key, and it shows the fingerprint before
+  "Add key to contact". After a save, compose looks the missing list up again.
+- Online only, as the issue asks: "unreachable" says so in its own words
+  (offline, or the domain has no directory), so encryption stays a state
+  compose can fail to reach and say why.
+- CORS: the draft asks servers for `Access-Control-Allow-Origin: *`. A
+  directory that does not send it cannot be read from a page, and that shows
+  up as "unreachable".
+
+**Stalwart does not serve WKD** (0.16.21: every `/.well-known/openpgpkey/`
+path is a 404), so the user's own key is not discoverable this way on a
+Stalwart domain without a separate web server.
+
+Tests: `domain/wkd.test.ts` (the draft's example, escaping, z-base-32) and
+`services/wkd.test.ts` (method order, fallback only without an answer,
+unreachable, foreign or garbage keys, comparison with the card). There is no
+e2e test, because there is no WKD server in the test setup.
+
+## Encryption on the server (issue #103, done)
+
+Stalwart can encrypt every incoming message to the account's public key
+before it stores it. Checked against 0.16.21, as alice, with no admin rights:
+
+- It is two of Stalwart's own JMAP objects (capability `urn:stalwart:jmap`,
+  listed in the account's capabilities and not in the session's):
+  `x:PublicKey` (`key` armored, `emailAddresses`, `description`), which the
+  account may create itself, and the `encryptionAtRest` field of the
+  `x:AccountSettings` singleton: `{"@type": "Aes256", publicKey, encryptOnAppend,
+allowSpamTraining}`, or `{"@type": "Disabled"}`. `Aes256Gcm` and
+  `ChaCha20Poly1305` are S/MIME only. The schema is at `GET /api/schema`.
+- Creating the key and pointing the settings at it work in one request with
+  the creation reference `"#k"`.
+- A key still referenced by the settings cannot be destroyed
+  (`objectIsLinked`). Turning it off sets `Disabled` first, then destroys the
+  key, in the same request.
+- A message delivered over SMTP is then stored as `multipart/encrypted`
+  (PGP/MIME). The inner entity has no `Content-Type` of its own, just the
+  text. mel reads it with no further work: the reading pane asks for the
+  passphrase and shows it. `Email/import` is **not** encrypted while
+  `encryptOnAppend` is off.
+
+**What mel does** (`providers/jmap/serverEncryption.ts`,
+`services/serverEncryption.ts`, Settings -> Security, shown only with the
+capability):
+
+- It uploads the public half of one of the user's own keys. A key that has
+  never been exported is refused (#104): every new message would depend on a
+  copy one cleared profile destroys.
+- `encryptOnAppend` stays **off**. mel imports its own Sent copies (OpenPGP
+  sending) and writes drafts, and with it on those would come back
+  encrypted. `allowSpamTraining` stays off too.
+- Turning it on asks first and states the cost: the server can no longer
+  search the text of new mail, previews are empty, and the mail is readable
+  only where the secret key is. Turning it off says that mail already
+  encrypted stays encrypted.
+- The status is read from the server each time the section opens, since
+  another client may have changed it. When the server encrypts to a key mel
+  does not hold, the section says new mail cannot be read here.
+
+Tests: `providers/jmap/serverEncryption.test.ts` (status, enable in one
+request with the old key dropped, refusal, unlink before destroy) and, in
+`e2e/pgp.spec.ts`, the whole round trip: turned on in Settings, a message
+Bob sends is `multipart/encrypted` on the server and opens in mel, turned
+off again with no key left behind.
+
 ## Where the private key lives (decided, built)
 
 **The key protects itself, and mel never stores one that does not.**
@@ -310,13 +394,32 @@ its own crypto and needs the key material in JS memory, so the platform's "the
 key never leaves the browser" guarantee cannot back an OpenPGP operation.
 Smartcards are out for the same reason — no browser API for them.
 
-**Import only, for now** (Settings → Security → OpenPGP key: paste or file,
-armored or binary). A protected key has its passphrase checked on import. An
-unprotected one has to be given a passphrase before it is stored. The stored
-form is what "Export secret key" hands out. Generating a key would make mel
-the holder of the only copy of something that cannot be re-created, so it
-waits for an export step insistent enough that a cleared browser profile is
-not a loss (#104).
+**Import** (Settings → Security → OpenPGP key: paste or file, armored or
+binary). A protected key has its passphrase checked on import. An unprotected
+one has to be given a passphrase before it is stored. The stored form is what
+"Export secret key" hands out.
+
+**Generating** (#104, `generateOwnKey`). A generated key makes mel the holder
+of the only copy of something that cannot be re-created, so:
+
+- The passphrase is part of the form; `generateKey` is called with it, so the
+  key is sealed from its first moment, like an imported one.
+- Ed25519 with a Curve25519 subkey in a v4 key (OpenPGP.js
+  `curve25519Legacy`), which every current client reads. No expiry: mel cannot
+  extend one yet, and an expired only key would stop the user writing.
+- `OwnKey.exported` is `false` until the secret key is exported. An imported
+  key never carries the flag, since it exists somewhere else by definition.
+  While it is false, the key's card shows a band with the export (and the
+  revocation certificate), and the shell header shows a key button that opens
+  the section, like the storage warning. The band is on the card rather than a
+  step of the form, so closing the dialog does not skip it. Removing such a
+  key says the loss is permanent.
+- The revocation certificate is kept on `OwnKey.revocation` and always saved
+  as **its own file**. Appended to the secret key's file, importing that file
+  into GnuPG would revoke the key on the spot.
+- "Exported" means the download was started. A browser cannot tell whether
+  the file was kept, and asking the user to confirm it would only teach them
+  to click through.
 
 Two consequences worth stating in the UI rather than discovering:
 

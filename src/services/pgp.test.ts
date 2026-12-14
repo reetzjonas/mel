@@ -5,16 +5,19 @@ import * as openpgp from 'openpgp'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Contact } from '../domain/contact'
 import type { EmailBody, EmailBodyPart } from '../domain/email'
+import { needsBackup } from '../domain/pgp'
 import { db } from '../storage/db'
 import { sealPlain } from '../storage/envelope'
 import {
   contactKeysFor,
   describeKey,
+  generateOwnKey,
   importOwnKey,
   inspectSecretKey,
   isUnlocked,
   keysVersion,
   lockOwnKeys,
+  markExported,
   onKeysChanged,
   ownKeys,
   removeOwnKey,
@@ -185,6 +188,48 @@ describe('own key import', () => {
     expect(seen).toHaveBeenCalledTimes(3)
     expect(keysVersion()).toBe(before + 3)
     off()
+  })
+})
+
+describe('generating a key', () => {
+  it('stores a key sealed by its passphrase, unlocked for now, and flagged until exported', async () => {
+    const own = await generateOwnKey(ACC, { name: ' Alice ', email: 'alice@example.com' }, PASS)
+    expect(own.userIds).toEqual(['Alice <alice@example.com>'])
+    expect(isUnlocked(ACC, own.fingerprint)).toBe(true)
+
+    const stored = (await ownKeys(ACC))[0]!
+    const key = await openpgp.readPrivateKey({ armoredKey: stored.armored })
+    expect(key.isDecrypted()).toBe(false)
+    await expect(openpgp.decryptKey({ privateKey: key, passphrase: 'wrong' })).rejects.toThrow()
+    await openpgp.decryptKey({ privateKey: key, passphrase: PASS })
+    expect(needsBackup(stored)).toBe(true)
+
+    await markExported(ACC, own.fingerprint)
+    expect(needsBackup((await ownKeys(ACC))[0]!)).toBe(false)
+  })
+
+  it('hands back a revocation certificate that revokes this key', async () => {
+    const own = await generateOwnKey(ACC, { name: '', email: 'alice@example.com' }, PASS)
+    expect(own.userIds).toEqual(['<alice@example.com>'])
+    const { publicKey } = await openpgp.revokeKey({
+      key: await openpgp.readKey({ armoredKey: own.armored }),
+      revocationCertificate: own.revocation!,
+      format: 'object',
+    })
+    expect(await publicKey.isRevoked()).toBe(true)
+  })
+
+  it('refuses to make an unprotected key', async () => {
+    await expect(generateOwnKey(ACC, { name: '', email: 'a@example.com' }, '')).rejects.toThrow()
+    expect(await ownKeys(ACC)).toEqual([])
+  })
+
+  it('never flags an imported key for backup', async () => {
+    await importOwnKey(ACC, aliceProtected, PASS)
+    await markExported(ACC, alice.getFingerprint())
+    const stored = (await ownKeys(ACC))[0]!
+    expect(needsBackup(stored)).toBe(false)
+    expect(stored.exported).toBeUndefined()
   })
 })
 

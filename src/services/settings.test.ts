@@ -160,6 +160,7 @@ describe('scheduleSettingsSync', () => {
             vacation: false,
             files: filesCapability,
             quota: false,
+            serverEncryption: false,
             push: 'poll',
             webPush: false,
           },

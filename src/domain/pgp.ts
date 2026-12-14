@@ -233,6 +233,22 @@ export interface KeyInfo {
  */
 export interface OwnKey extends KeyInfo {
   armored: string
+  /**
+   * Armored revocation certificate, for a key mel generated itself. An
+   * imported key brought its own, wherever it came from.
+   */
+  revocation?: string
+  /**
+   * False for a key generated here whose secret half has never been exported:
+   * this device holds the only copy. Absent for an imported key, which by
+   * definition exists somewhere else too.
+   */
+  exported?: boolean
+}
+
+/** A key whose only copy is in this browser profile. */
+export function needsBackup(own: OwnKey): boolean {
+  return own.exported === false
 }
 
 /** How a signature checked out. */

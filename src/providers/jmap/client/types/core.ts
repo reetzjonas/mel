@@ -13,6 +13,8 @@ export const Cap = {
   filenode: 'urn:ietf:params:jmap:filenode',
   websocket: 'urn:ietf:params:jmap:websocket',
   webpushVapid: 'urn:ietf:params:jmap:webpush-vapid',
+  /** Stalwart's own management objects (`x:*`), offered per account. */
+  stalwart: 'urn:stalwart:jmap',
 } as const
 
 export interface JmapSession {

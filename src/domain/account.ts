@@ -35,6 +35,8 @@ export interface AccountCapabilities {
   files: boolean
   /** Storage usage and limit (JMAP Quota, RFC 9425). */
   quota: boolean
+  /** The server can encrypt incoming mail to the user's key before storing it. */
+  serverEncryption: boolean
   /** How live updates arrive. */
   push: 'sse' | 'poll'
   /** Web Push at closed-app time (RFC 9749 VAPID capability present). */
