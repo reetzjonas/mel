@@ -248,6 +248,12 @@ Split by topic, since each is only relevant when working in that area:
 ## Architecture rules
 
 - `src/domain/` is provider-agnostic and never imports from `providers/`.
+- Layer boundaries are enforced by `npm run lint` (`no-restricted-imports` in
+  `.oxlintrc.json`): `domain/` imports nothing else from `src/`;
+  `services/`, `sync/`, `storage/` and `lib/` never import `features/` or
+  `app/`; and nothing outside `providers/` reaches into `providers/jmap/` —
+  go through `providers/types` and `providers/registry`. The exceptions are
+  the entry points (`main.tsx`, the service worker) and tests.
 - Every row carries its contents in the `plain`/`enc` envelope
   (`storage/envelope.ts`); index columns hold only ids/timestamps/flags (encryption).
 - Mutations: optimistic locally plus a `sync/outbox.ts` action (exception: creates
