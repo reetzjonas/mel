@@ -1,115 +1,32 @@
 import Placeholder from '@tiptap/extension-placeholder'
-import { EditorContent, Extension, useEditor, type Editor } from '@tiptap/react'
+import { EditorContent, Extension, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from '@tanstack/react-router'
-import { useUi } from '../../app/store'
+import { useRef, useState } from 'react'
 import type { ComposeInit } from '../../domain/compose'
-import type { Identity, OutgoingAttachment } from '../../domain/identity'
 import { t } from '../../lib/i18n'
-import {
-  inlineAttachments,
-  isInlineImageType,
-  newCid,
-  stillReferenced,
-} from '../../lib/inlineImages'
-import { getEmailBody } from '../../services/mail'
-import {
-  discardDraft,
-  fileAttachments,
-  getIdentities,
-  parseAddresses,
-  quoteBlock,
-  saveDraft,
-  sendMail,
-  stageAttachment,
-} from '../../services/send'
-import { connectionFor } from '../../sync/connections'
-import { syncAccount } from '../../sync/engine'
 import { DialogHeader } from '../../ui/DialogHeader'
 import { Icon } from '../../ui/Icon'
 import { Tooltip } from '../../ui/Tooltip'
 import { useMobileViewport, useModal } from '../../ui/useModal'
 import { ComposeToolbar } from './ComposeToolbar'
 import { SecurityNotices, SecurityToggles } from './ComposeSecurity'
-import { secureProblemText, useHasOwnKey } from './secureSend'
-import type { SecureOptions, SecureSendError } from '../../services/pgpWrite'
-import { InlineImage, inlineImageStorage, setInlineImageUrl } from './composeImage'
+import { useHasOwnKey } from './secureSend'
+import { InlineImage } from './composeImage'
 import { useCanSend } from './hooks'
-import { RecipientInput } from './RecipientInput'
-
-function addressesToString(list: ComposeInit['to']): string {
-  return (list ?? []).map((a) => a.email).join(', ')
-}
-
-/** "12 KB", "3.4 MB": enough to tell a screenshot from a video. */
-function formatSize(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-/** Files from a paste or a drop, split into pictures for the text and files to attach. */
-function splitFiles(files: FileList | File[] | null | undefined): {
-  images: File[]
-  others: File[]
-} {
-  const list = Array.from(files ?? [])
-  return {
-    images: list.filter((f) => isInlineImageType(f.type)),
-    others: list.filter((f) => !isInlineImageType(f.type)),
-  }
-}
-
-/*
- * Shared by every label+field row (recipients, From, Subject). The border sits
- * on this wrapper, not on the input, so it can span the label too — but the
- * global focus ring (`:focus-visible` in index.css, outline 2px + 2px offset)
- * targets the input itself. Flush against the input's edge, that ring's own
- * edge crossed a border line and made it look broken right where a field was
- * focused — its *own* border below (fixed by `pb-1`) and, just as much, the
- * *previous* row's border immediately above with nothing but `pt-1` telling
- * them apart. Both paddings are that ring's footprint, symmetric, so every
- * border on either side of a row has room to stay a clean unbroken line.
- */
-const fieldRowClass = 'flex items-center gap-2 border-b border-line py-1'
-
-/** One recipient row: a fixed-width label plus the input, matching the subject row below it. */
-function RecipientRow({
-  accountId,
-  label,
-  placeholder,
-  value,
-  onChange,
-  autoFocus,
-  trailing,
-}: {
-  accountId: string
-  label: string
-  placeholder: string
-  value: string
-  onChange: (v: string) => void
-  autoFocus?: boolean
-  trailing?: React.ReactNode
-}) {
-  return (
-    <div className={fieldRowClass}>
-      <span className="w-10 shrink-0 text-xs text-ink-subtle" aria-hidden>
-        {label}
-      </span>
-      <div className="min-w-0 flex-1">
-        <RecipientInput
-          accountId={accountId}
-          className="min-h-11 w-full border-0 bg-transparent px-0 py-2 text-sm outline-none placeholder:text-ink-muted/60 sm:min-h-0"
-          placeholder={placeholder}
-          value={value}
-          onChange={onChange}
-          autoFocus={autoFocus}
-        />
-      </div>
-      {trailing}
-    </div>
-  )
-}
+import { AttachmentList } from './compose/AttachmentList'
+import {
+  allRecipients,
+  effectiveSecure,
+  splitFiles,
+  type ComposeField,
+} from './compose/composeForm'
+import { fieldRowClass } from './compose/fieldRow'
+import { RecipientRow } from './compose/RecipientRow'
+import { useComposeAttachments } from './compose/useComposeAttachments'
+import { useComposeForm } from './compose/useComposeForm'
+import { useComposeSend } from './compose/useComposeSend'
+import { useDraftAutosave } from './compose/useDraftAutosave'
+import { useQuotedOriginal } from './compose/useQuotedOriginal'
 
 export function Compose({
   accountId,
@@ -120,104 +37,34 @@ export function Compose({
   init: ComposeInit
   onClose: () => void
 }) {
-  const { showSnackbar } = useUi()
   const canSend = useCanSend()
-  const navigate = useNavigate()
-  // Whatever the app is showing behind this window; `strict: false` because
-  // compose is mounted by the shell and knows nothing about the route.
-  const routeParams = useParams({ strict: false }) as { mailboxId?: string; emailId?: string }
-  const routeRef = useRef(routeParams)
-  // Latest ref, during render on purpose — see shortcuts.ts for the reasoning.
-  // Compose is mounted by the shell and outlives any one route.
-  // oxlint-disable-next-line refs
-  routeRef.current = routeParams
-  const [identities, setIdentities] = useState<Identity[]>([])
-  const [identityId, setIdentityId] = useState<string>('')
-  const [to, setTo] = useState(addressesToString(init.to))
-  const [cc, setCc] = useState(addressesToString(init.cc))
-  const [bcc, setBcc] = useState(addressesToString(init.bcc))
-  const [showCc, setShowCc] = useState(Boolean(init.cc?.length))
-  const [showBcc, setShowBcc] = useState(Boolean(init.bcc?.length))
-  const [subject, setSubject] = useState(init.subject ?? '')
+  const { form, dispatch, identities, identity } = useComposeForm(accountId, init)
   /*
    * OpenPGP (issue #63). Offered only once the user has a key here; a reply
    * to an encrypted message starts out encrypted.
    */
   const hasKey = useHasOwnKey(accountId)
-  const [secureChoice, setSecureChoice] = useState<SecureOptions>({
-    encrypt: Boolean(init.encrypt),
-    sign: Boolean(init.encrypt),
-  })
-  const secure: SecureOptions = hasKey ? secureChoice : { encrypt: false, sign: false }
-  const [attachments, setAttachments] = useState<OutgoingAttachment[]>(init.attachments ?? [])
-  /*
-   * Pictures drawn in the text. Kept apart from the attachment chips: they are
-   * shown where they sit in the message, and one whose `<img>` is deleted is
-   * simply left out when the message is saved or sent (`stillReferenced`).
-   */
-  const [inlineImages, setInlineImages] = useState<OutgoingAttachment[]>(init.inlineImages ?? [])
+  const secure = effectiveSecure(form, hasKey)
   const [dragging, setDragging] = useState(false)
-  const imageInput = useRef<HTMLInputElement>(null)
-  /** Object URLs made for the editor's pictures, revoked when the window closes. */
-  const objectUrls = useRef<string[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const imageInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const initialFocus = useRef<HTMLElement>(null)
   const mobileViewport = useMobileViewport()
   useModal({ panel, initialFocus, onClose })
   const [editRevision, setEditRevision] = useState(0)
-  const [draftSaved, setDraftSaved] = useState(false)
-  /*
-   * Anything the window was opened with is *not* a change: reopening a draft
-   * and closing it again must not rewrite it (every autosave replaces the
-   * message, so an idle reopen would churn through draft ids for nothing).
-   */
-  const [dirty, setDirty] = useState(false)
-  /** Counts the edits, so a save cannot clear `dirty` for a keystroke that
-   *  happened while it was in flight. */
-  const changeSeq = useRef(0)
-  const markDirty = () => {
-    changeSeq.current += 1
-    setDirty(true)
-  }
-  const changed =
-    <T,>(set: (v: T) => void) =>
-    (v: T) => {
-      markDirty()
-      set(v)
-    }
-  /** The draft this window owns: reopened, or created by the first save. */
-  const draftId = useRef<string | null>(init.draftId ?? null)
-  /** The same fact, as state: a ref cannot make the delete button appear. */
-  const [hasDraft, setHasDraft] = useState(Boolean(init.draftId))
-  const [saving, setSaving] = useState(false)
-  /*
-   * Saves run one after another. Each one *replaces* the draft (create plus
-   * destroy in one Email/set), so two overlapping calls would each replace the
-   * other's message and leave a copy behind — and an explicit save that
-   * happened to land on an autosave would otherwise have to report a failure
-   * that never occurred.
-   */
-  const queue = useRef<Promise<unknown>>(Promise.resolve())
-
-  useEffect(() => {
-    void getIdentities(accountId).then((list) => {
-      setIdentities(list)
-      if (list[0]) setIdentityId((cur) => cur || list[0]!.id)
-    })
-  }, [accountId])
 
   /*
-   * What the editor's paste, drop and keyboard handlers call. The editor is
-   * built once, so they reach the current functions through this ref rather
-   * than closing over the first render's copies.
+   * What the editor's paste, drop, keyboard and update handlers call. The
+   * editor is built once, so they reach the current functions through this
+   * ref rather than closing over the first render's copies.
    */
   const handlers = useRef({
     insertImages: (_files: File[], _at?: number) => {},
     attach: (_files: File[]) => {},
     send: () => {},
+    edited: () => {},
   })
 
   const editor = useEditor({
@@ -269,220 +116,55 @@ export function Compose({
     // is, not just on what was typed — moving into already-bold text has to
     // flip the button with no content change at all.
     onUpdate: () => {
-      markDirty()
+      handlers.current.edited()
       setEditRevision((r) => r + 1)
     },
     onSelectionUpdate: () => setEditRevision((r) => r + 1),
   })
 
-  /*
-   * The quote, when the message being answered had no body cached yet.
-   *
-   * Appended at the end of the document with the selection left alone, so it
-   * arrives *below* whatever has been typed in the meantime and does not move
-   * the cursor out from under the writer. Without this, replying to a message
-   * that had just arrived quoted nothing at all — the composer read a body
-   * that was still on its way and got null.
-   */
-  const source = init.quoteSource
-  useEffect(() => {
-    if (!source || !editor) return
-    let alive = true
-    void getEmailBody(source.accountId, source.header.id)
-      .then((body) => {
-        if (!alive || !body || editor.isDestroyed) return
-        setInlineImages((cur) => [...cur, ...inlineAttachments(body)])
-        if (source.mode === 'forward') setAttachments((cur) => [...cur, ...fileAttachments(body)])
-        editor.commands.insertContentAt(
-          editor.state.doc.content.size,
-          quoteBlock(source.header, body, source.mode),
-          { updateSelection: false },
-        )
-      })
-      .catch(() => {
-        // Offline, or the server no longer has it: the reply still goes out,
-        // just without the quote. Saying so would be noise in a window the
-        // user is already writing in.
-      })
-    return () => {
-      alive = false
-    }
-  }, [editor, source])
-
-  /*
-   * Display URLs for pictures that arrived with the window — a reopened
-   * draft's, a quote's. They are on the server already; the ones added here
-   * got their URL when they were staged.
-   */
-  useEffect(() => {
-    if (!editor) return
-    const storage = inlineImageStorage(editor)
-    const missing = inlineImages.filter((a) => a.cid && a.blobId && !storage.urls.has(a.cid))
-    if (!missing.length) return
-    let alive = true
-    void (async () => {
-      const conn = await connectionFor(accountId).catch(() => null)
-      if (!conn?.mail) return
-      for (const a of missing) {
-        try {
-          const blob = await conn.mail.downloadBlob(a.blobId!, a.type, a.name)
-          if (!alive || editor.isDestroyed) return
-          const url = URL.createObjectURL(new Blob([blob], { type: a.type }))
-          objectUrls.current.push(url)
-          setInlineImageUrl(storage, a.cid!, url)
-        } catch {
-          // Offline or gone: the picture stays a placeholder, and still goes out.
-        }
-      }
-    })()
-    return () => {
-      alive = false
-    }
-  }, [editor, inlineImages, accountId])
-
-  useEffect(
-    () => () => {
-      for (const url of objectUrls.current) URL.revokeObjectURL(url)
-    },
-    [],
-  )
-
-  /**
-   * Keeps the reading pane on the draft after a save.
-   *
-   * Saving a draft is create-plus-destroy, not an update: RFC 8621 Emails are
-   * immutable apart from `mailboxIds` and `keywords`, so the message gets a
-   * **new id** every time. The pane behind this window is routed to the old
-   * one, which the next sync deletes — so it emptied out mid-edit instead of
-   * following along.
-   *
-   * The sync is awaited first: routing to an id no row carries yet renders
-   * "message not found" until the push-driven sync happens to catch up.
-   * `replace`, because the message the previous entry names no longer exists.
-   */
-  async function followDraft(oldId: string, newId: string) {
-    const { mailboxId, emailId } = routeRef.current
-    if (!mailboxId || emailId !== oldId) return
-    await syncAccount(accountId).catch(() => {})
-    await navigate({
-      to: '/mail/$mailboxId/$emailId',
-      params: { mailboxId, emailId: newId },
-      replace: true,
-    })
-  }
-
-  /**
-   * Writes the current fields into the draft this window owns — the one thing
-   * the 2.5 s autosave writes, so every automatic save captures the same
-   * fields.
-   *
-   * Attachments and pictures included: one staged only locally is uploaded
-   * on the first save that carries it (see `saveDraft`).
-   */
-  const storeDraft = (): Promise<boolean> => {
-    const run = async () => {
-      const identity = identities.find((i) => i.id === identityId)
-      if (!identity || !editor) return false
-      const seq = changeSeq.current
-      const { id, ok } = await saveDraft(
-        accountId,
-        identity,
-        {
-          to: parseAddresses(to),
-          cc: parseAddresses(cc),
-          bcc: parseAddresses(bcc),
-          subject,
-          html: editor.getHTML(),
-          text: editor.getText(),
-          attachments: outgoingAttachments(editor),
-          inReplyTo: init.inReplyTo,
-          references: init.references,
-        },
-        draftId.current,
-      )
-      const previous = draftId.current
-      draftId.current = id
-      if (ok) {
-        if (id && previous && id !== previous) await followDraft(previous, id)
-        setHasDraft(true)
-        setDraftSaved(true)
-        // Anything typed while this was in flight is still unsaved, and the
-        // next autosave has to pick it up.
-        if (changeSeq.current === seq) setDirty(false)
-      }
-      return ok
-    }
-    const next = queue.current.then(run, run)
-    queue.current = next
-    return next
-  }
-  // The timer below is armed by the deps, not re-armed on every render, so it
-  // must not close over a stale copy of the function.
-  const storeDraftRef = useRef(storeDraft)
-  // As above: the autosave timer is armed by its deps and not re-armed per
-  // render, so it must not close over a stale copy of this function.
-  // oxlint-disable-next-line refs
-  storeDraftRef.current = storeDraft
-
-  // Draft autosave: 2.5 s after the last change. Not while encrypting: a draft
-  // is stored on the server as it is, and this one is meant not to be readable
-  // there.
-  useEffect(() => {
-    if (!dirty || secure.encrypt) return
-    const timer = setTimeout(() => void storeDraftRef.current(), 2500)
-    return () => clearTimeout(timer)
-  }, [
-    dirty,
-    secure.encrypt,
-    to,
-    cc,
-    bcc,
-    subject,
+  const draft = useDraftAutosave({
+    accountId,
+    init,
+    editor,
+    form,
+    identity,
+    encrypt: secure.encrypt,
     editRevision,
-    identityId,
-    identities,
+    onError: setError,
+    onClose,
+  })
+  useQuotedOriginal(editor, init.quoteSource, dispatch)
+  const { attach, removeAttachment, insertImages } = useComposeAttachments({
     accountId,
     editor,
-    init.inReplyTo,
-    init.references,
-  ])
+    inlineImages: form.inlineImages,
+    dispatch,
+    markDirty: draft.markDirty,
+  })
+  const { send, busy } = useComposeSend({
+    accountId,
+    init,
+    editor,
+    form,
+    identity,
+    secure,
+    settledDraftId: draft.settledDraftId,
+    onError: setError,
+    onClose,
+  })
 
-  /** Files beside the text, and the pictures in it that are still there. */
-  function outgoingAttachments(ed: Editor): OutgoingAttachment[] {
-    return [...attachments, ...stillReferenced(ed.getHTML(), inlineImages)]
+  // oxlint-disable-next-line refs
+  handlers.current = {
+    insertImages: (files, at) => void insertImages(files, at),
+    attach: (files) => void attach(files),
+    send: () => void send(),
+    edited: draft.markDirty,
   }
 
-  async function attach(files: FileList | File[] | null) {
-    if (!files) return
-    for (const file of Array.from(files)) {
-      const a = await stageAttachment(accountId, file)
-      markDirty()
-      setAttachments((cur) => [...cur, a])
-    }
-  }
-
-  /**
-   * Puts pictures into the text: staged locally like an attachment (so this
-   * works offline too), drawn from an object URL, referenced by a fresh cid.
-   */
-  async function insertImages(files: File[], at?: number) {
-    if (!editor) return
-    const storage = inlineImageStorage(editor)
-    let pos = at
-    for (const file of files) {
-      const cid = newCid()
-      const staged = await stageAttachment(accountId, file, cid)
-      const url = URL.createObjectURL(file)
-      objectUrls.current.push(url)
-      setInlineImageUrl(storage, cid, url)
-      setInlineImages((cur) => [...cur, staged])
-      const node = { type: 'inlineImage', attrs: { src: `cid:${cid}`, alt: file.name } }
-      if (pos === undefined) editor.chain().focus().insertContent(node).run()
-      else {
-        editor.chain().focus().insertContentAt(pos, node).run()
-        pos += 1
-      }
-    }
+  /** A user's edit of one of the form's text fields: marks the draft unsaved. */
+  const change = (field: ComposeField) => (value: string) => {
+    draft.markDirty()
+    dispatch({ type: 'set', field, value })
   }
 
   function dropOnPanel(event: React.DragEvent) {
@@ -493,91 +175,6 @@ export function Compose({
     if (event.nativeEvent.defaultPrevented || !event.dataTransfer.files.length) return
     event.preventDefault()
     void attach(event.dataTransfer.files)
-  }
-
-  // oxlint-disable-next-line refs
-  handlers.current = {
-    insertImages: (files, at) => void insertImages(files, at),
-    attach: (files) => void attach(files),
-    send: () => void send(),
-  }
-
-  /**
-   * Save on demand. The autosave only fires 2.5 s after the last change, which
-   * is invisible from outside — closing the window inside that window dropped
-   * the edit with nothing to show for it, and there was no way to make sure.
-   */
-  async function saveNow() {
-    if (!navigator.onLine) {
-      setError(t('compose.saveOffline'))
-      return
-    }
-    setSaving(true)
-    setError(null)
-    const ok = await storeDraft()
-    setSaving(false)
-    if (!ok) setError(t('compose.saveFailed'))
-  }
-
-  /** Throws the stored draft away and closes — the counterpart to sending it. */
-  async function deleteDraft() {
-    const id = draftId.current
-    if (!id) return
-    draftId.current = null
-    setHasDraft(false)
-    await discardDraft(accountId, id)
-    onClose()
-    showSnackbar({ message: t('compose.draftDeleted') }, 4000)
-  }
-
-  async function send() {
-    const toList = parseAddresses(to)
-    if (!toList.length) {
-      setError(t('compose.missingRecipient'))
-      return
-    }
-    const identity = identities.find((i) => i.id === identityId)
-    if (!identity || !editor || busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      // A save still in flight would replace the draft after the send named
-      // it, and the replacement would be left behind in Drafts.
-      await queue.current.catch(() => {})
-      const result = await sendMail(accountId, identity, {
-        to: toList,
-        cc: parseAddresses(cc),
-        bcc: parseAddresses(bcc),
-        subject,
-        html: editor.getHTML(),
-        text: editor.getText(),
-        attachments: outgoingAttachments(editor),
-        inReplyTo: init.inReplyTo,
-        references: init.references,
-        // Destroyed by the send once it is out, so an undo leaves it in place.
-        draftId: draftId.current,
-        secure,
-      })
-      onClose()
-      showSnackbar({
-        message: t('mail.sending'),
-        actionLabel: t('mail.undo'),
-        action: () => {
-          void result.undo().then((ok) => {
-            if (ok) showSnackbar({ message: t('mail.sendCancelled') }, 4000)
-          })
-        },
-      })
-    } catch (e) {
-      const problem = e instanceof Error && 'problem' in e ? (e as SecureSendError).problem : null
-      // A missing key or a locked one is already said, live, by the notice
-      // above the footer, which goes away once fixed; a copy of it here would
-      // stay standing after the recipient was corrected.
-      if (problem?.kind === 'missingKeys' || problem?.kind === 'locked') return
-      setError(problem ? secureProblemText(problem) : e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
   }
 
   return (
@@ -671,8 +268,8 @@ export function Compose({
               </span>
               <select
                 aria-label={t('compose.from')}
-                value={identityId}
-                onChange={(e) => changed(setIdentityId)(e.target.value)}
+                value={form.identityId}
+                onChange={(e) => change('identityId')(e.target.value)}
                 className="min-h-11 min-w-0 flex-1 border-0 bg-transparent px-0 py-2 text-sm outline-none sm:min-h-0"
               >
                 {identities.map((i) => (
@@ -688,25 +285,25 @@ export function Compose({
             accountId={accountId}
             label={t('compose.to')}
             placeholder={t('compose.to')}
-            value={to}
-            onChange={changed(setTo)}
+            value={form.to}
+            onChange={change('to')}
             autoFocus={!init.to?.length}
             trailing={
               <span className="flex shrink-0 gap-2 text-xs text-ink-muted">
-                {!showCc && (
+                {!form.showCc && (
                   <button
                     type="button"
                     className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-ink"
-                    onClick={() => setShowCc(true)}
+                    onClick={() => dispatch({ type: 'showCc' })}
                   >
                     {t('compose.cc')}
                   </button>
                 )}
-                {!showBcc && (
+                {!form.showBcc && (
                   <button
                     type="button"
                     className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-ink"
-                    onClick={() => setShowBcc(true)}
+                    onClick={() => dispatch({ type: 'showBcc' })}
                   >
                     {t('compose.bcc')}
                   </button>
@@ -714,30 +311,30 @@ export function Compose({
               </span>
             }
           />
-          {showCc && (
+          {form.showCc && (
             <RecipientRow
               accountId={accountId}
               label={t('compose.cc')}
               placeholder={t('compose.cc')}
-              value={cc}
-              onChange={changed(setCc)}
+              value={form.cc}
+              onChange={change('cc')}
             />
           )}
-          {showBcc && (
+          {form.showBcc && (
             <RecipientRow
               accountId={accountId}
               label={t('compose.bcc')}
               placeholder={t('compose.bcc')}
-              value={bcc}
-              onChange={changed(setBcc)}
+              value={form.bcc}
+              onChange={change('bcc')}
             />
           )}
           <div className={fieldRowClass}>
             <input
               className="min-h-11 w-full border-0 bg-transparent px-0 py-2 text-sm font-medium outline-none placeholder:text-ink-muted/60 sm:min-h-0"
               placeholder={t('compose.subject')}
-              value={subject}
-              onChange={(e) => changed(setSubject)(e.target.value)}
+              value={form.subject}
+              onChange={(e) => change('subject')(e.target.value)}
             />
           </div>
 
@@ -767,41 +364,11 @@ export function Compose({
          */}
         <div className="min-h-0 flex-1 overflow-y-auto px-4">
           <EditorContent editor={editor} className="flex h-full flex-col py-3 text-sm" />
-          {attachments.length > 0 && (
-            <div className="flex flex-wrap gap-2 pb-3">
-              {attachments.map((a, i) => (
-                <span
-                  key={i}
-                  className="flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1 text-xs"
-                >
-                  <Icon name="paperclip" size={11} />
-                  {a.name}
-                  <span className="text-ink-muted">({formatSize(a.size)})</span>
-                  <Tooltip label={t('compose.removeAttachment')}>
-                    <button
-                      type="button"
-                      aria-label={`${t('compose.removeAttachment')}: ${a.name}`}
-                      className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-ink-muted hover:bg-danger-wash hover:text-danger sm:min-h-0 sm:min-w-0"
-                      onClick={() => {
-                        markDirty()
-                        setAttachments((cur) => cur.filter((_, j) => j !== i))
-                      }}
-                    >
-                      <Icon name="close" size={11} />
-                    </button>
-                  </Tooltip>
-                </span>
-              ))}
-            </div>
-          )}
+          <AttachmentList attachments={form.attachments} onRemove={removeAttachment} />
         </div>
 
         {hasKey && (
-          <SecurityNotices
-            accountId={accountId}
-            value={secure}
-            recipients={[...parseAddresses(to), ...parseAddresses(cc), ...parseAddresses(bcc)]}
-          />
+          <SecurityNotices accountId={accountId} value={secure} recipients={allRecipients(form)} />
         )}
         {error && <p className="px-4 py-1 text-sm text-danger">{error}</p>}
 
@@ -819,7 +386,12 @@ export function Compose({
               <Icon name="paperclip" size={16} />
             </button>
           </Tooltip>
-          {hasKey && <SecurityToggles value={secure} onChange={setSecureChoice} />}
+          {hasKey && (
+            <SecurityToggles
+              value={secure}
+              onChange={(value) => dispatch({ type: 'secure', value })}
+            />
+          )}
           <input
             ref={fileInput}
             type="file"
@@ -833,12 +405,12 @@ export function Compose({
           />
           {/* Only once the draft exists: throwing away a message that was
               never stored is what the close button already does. */}
-          {hasDraft && (
+          {draft.hasDraft && (
             <Tooltip label={t('compose.deleteDraft')}>
               <button
                 type="button"
                 aria-label={t('compose.deleteDraft')}
-                onClick={() => void deleteDraft()}
+                onClick={() => void draft.deleteDraft()}
                 className="flex min-h-11 min-w-11 items-center justify-center rounded-control p-2 text-ink-muted transition-colors hover:bg-surface-2 hover:text-danger sm:min-h-0 sm:min-w-0"
               >
                 <Icon name="trash" size={16} />
@@ -847,19 +419,19 @@ export function Compose({
           )}
           {/* Says which of the two it is. "Draft saved" left standing over
               unsaved edits is exactly what made the autosave look broken. */}
-          {(dirty || draftSaved) && (
+          {(draft.dirty || draft.draftSaved) && (
             <span className="ml-auto text-xs text-ink-muted">
-              {dirty ? t('compose.unsavedChanges') : t('compose.draftSaved')}
+              {draft.dirty ? t('compose.unsavedChanges') : t('compose.draftSaved')}
             </span>
           )}
           <Tooltip label={t('compose.saveDraft')}>
             <button
               type="button"
               aria-label={t('compose.saveDraft')}
-              onClick={() => void saveNow()}
+              onClick={() => void draft.saveNow()}
               // An encrypted message is not stored as a draft (see the autosave).
-              disabled={saving || busy || secure.encrypt}
-              className={`${dirty || draftSaved ? '' : 'ml-auto '}flex min-h-11 min-w-11 items-center justify-center rounded-control p-2 text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50 sm:min-h-0 sm:min-w-0`}
+              disabled={draft.saving || busy || secure.encrypt}
+              className={`${draft.dirty || draft.draftSaved ? '' : 'ml-auto '}flex min-h-11 min-w-11 items-center justify-center rounded-control p-2 text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50 sm:min-h-0 sm:min-w-0`}
             >
               <Icon name="save" size={16} />
             </button>
