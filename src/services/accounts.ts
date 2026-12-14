@@ -6,6 +6,7 @@ import { providerFor } from '../providers/registry'
 import { ProviderError, type OAuthLogin } from '../providers/types'
 import { db } from '../storage/db'
 import { lockOwnKeys } from './pgpKeys'
+import { lockOwnCertificates } from './smimeKeys'
 import { openEnvelope, sealPlain } from '../storage/envelope'
 import { connectionFor, dropConnection, storedAccount } from '../sync/connections'
 import { syncAccount, syncSettled } from '../sync/engine'
@@ -216,6 +217,7 @@ export async function removeAccount(accountId: string): Promise<void> {
     db.eventNotifications,
     db.submissions,
     db.pgpKeys,
+    db.smimeKeys,
     db.files,
     db.notes,
   ]
@@ -247,6 +249,7 @@ export async function signOut(accountId: string): Promise<void> {
   await syncSettled(accountId)
   await removeAccount(accountId)
   lockOwnKeys(accountId)
+  lockOwnCertificates(accountId)
   // The icon badge outlives the tab, so an unread count left behind would
   // keep pointing at mail this device no longer has.
   clearAppBadge()

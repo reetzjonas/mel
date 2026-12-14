@@ -63,8 +63,26 @@ export interface SecureInput {
 
 type VerificationResult = VerifyMessageResult['signatures'][number]
 
-async function bytesOf(blob: Blob): Promise<Uint8Array> {
+export async function bytesOf(blob: Blob): Promise<Uint8Array> {
   return new Uint8Array(await blob.arrayBuffer())
+}
+
+/**
+ * The message exactly as it was received, for checking a signature over a
+ * first part whose own headers the server strips (see splitSigned). Null
+ * when it cannot be fetched.
+ */
+export async function rawMessage(accountId: string, emailId: string): Promise<Uint8Array | null> {
+  try {
+    const conn = await connectionFor(accountId)
+    const meta = await conn.mail!.getEmailMetadata(emailId)
+    if (!meta?.blobId) return null
+    return await bytesOf(
+      await conn.mail!.downloadBlob(meta.blobId, 'message/rfc822', 'message.eml'),
+    )
+  } catch {
+    return null
+  }
 }
 
 async function ownPublicKeys(accountId: string): Promise<Key[]> {
@@ -133,7 +151,15 @@ async function verifyDetached(
   }
 }
 
-async function parseEntity(data: Uint8Array): Promise<OpenedContent> {
+/** Signatures that came back with the plaintext and have been read already. */
+const SIGNATURE_PARTS = new Set([
+  'application/pgp-signature',
+  'application/pkcs7-signature',
+  'application/x-pkcs7-signature',
+])
+
+/** A decrypted MIME entity, parsed the way the server would have parsed it. */
+export async function parseEntity(data: Uint8Array): Promise<OpenedContent> {
   const { default: PostalMime } = await import('postal-mime')
   const mail = await PostalMime.parse(data, { attachmentEncoding: 'arraybuffer' })
   return {
@@ -142,7 +168,7 @@ async function parseEntity(data: Uint8Array): Promise<OpenedContent> {
     attachments: mail.attachments
       // The signature of a signed-then-encrypted message has been read
       // already; it is not a file the sender attached.
-      .filter((a) => a.mimeType.toLowerCase() !== 'application/pgp-signature')
+      .filter((a) => !SIGNATURE_PARTS.has(a.mimeType.toLowerCase()))
       .map((a) => ({
         name: a.filename ?? 'attachment',
         type: a.mimeType,
@@ -182,17 +208,8 @@ export async function openSecure(
   const openpgp = await loadOpenpgp()
 
   if (kind === 'mimeSigned') {
-    let raw: Uint8Array
-    try {
-      const conn = await connectionFor(accountId)
-      const meta = await conn.mail!.getEmailMetadata(input.emailId)
-      if (!meta?.blobId) return { state: 'unavailable' }
-      raw = await bytesOf(
-        await conn.mail!.downloadBlob(meta.blobId, 'message/rfc822', 'message.eml'),
-      )
-    } catch {
-      return { state: 'unavailable' }
-    }
+    const raw = await rawMessage(accountId, input.emailId)
+    if (!raw) return { state: 'unavailable' }
     const split = splitSigned(raw)
     // Signed somewhere below the top level: saying anything about "the
     // message" would be saying too much (see splitSigned).

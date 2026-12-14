@@ -59,7 +59,7 @@ export const contacts: Record<keyof typeof english, string> = {
   'contacts.key.paste': 'Schlüssel einfügen',
   'contacts.key.placeholder': '-----BEGIN PGP PUBLIC KEY BLOCK-----',
   'contacts.key.failed':
-    'Das ist kein öffentlicher Schlüssel, den mel lesen kann. Möglich sind ein PGP-Schlüsselblock oder ein PEM-Zertifikat.',
+    'Das ist kein öffentlicher Schlüssel, den mel lesen kann. Möglich sind ein PGP-Schlüsselblock oder ein PEM- oder DER-Zertifikat.',
   'contacts.openLink': 'Öffnen',
   'contacts.call': 'Anrufen',
   'contacts.showOnMap': 'Auf der Karte zeigen',

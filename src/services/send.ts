@@ -1,6 +1,9 @@
 import type { ComposeInit } from '../domain/compose'
 import type { EmailAddress, EmailBody, EmailHeader } from '../domain/email'
 import type { Identity, OutgoingAttachment, OutgoingEmail } from '../domain/identity'
+import { pgpKind } from '../domain/pgp'
+import type { SecureOptions, SecureProtocol } from '../domain/secureMail'
+import { smimeKind } from '../domain/smime'
 import { sanitizeMailHtml } from '../lib/htmlSanitize'
 import type { MimeAttachment } from '../lib/mimeBuild'
 import { inlineAttachments, inlineParts, partCid } from '../lib/inlineImages'
@@ -9,7 +12,6 @@ import { roleMailboxId } from '../storage/mailboxes'
 import { openEnvelope, sealPlain } from '../storage/envelope'
 import { connectionFor } from '../sync/connections'
 import { cancel, enqueue } from '../sync/outbox'
-import type { SecureOptions } from './pgpWrite'
 import { ownAutocryptKeydata } from './autocrypt'
 
 const UNDO_SEND_MS = 10_000
@@ -73,7 +75,7 @@ export async function sendMail(
     references?: string[]
     /** The saved draft this was written in; destroyed once the message is out. */
     draftId?: string | null
-    /** OpenPGP: encrypt to every recipient, sign with the user's key, or both. */
+    /** Encrypt to every recipient, sign with the user's key, or both. */
     secure?: SecureOptions
   },
 ): Promise<SendResult> {
@@ -135,7 +137,7 @@ async function attachmentBytes(
 }
 
 /*
- * An OpenPGP message is finished before it is queued: the queue then holds
+ * A protected message is finished before it is queued: the queue then holds
  * ciphertext rather than the plaintext, and the unlocked key does not have
  * to still be unlocked whenever the queue gets round to it (after a reload,
  * say, or back online tomorrow). The undo window is the same as ever.
@@ -147,9 +149,12 @@ async function sendSecure(
   mailboxIds: { drafts: string; sent: string },
   draftId: string | undefined,
 ): Promise<SendResult> {
-  const { buildSecureMessage } = await import('./pgpWrite')
   const files = await attachmentBytes(accountId, mail.attachments)
-  const raw = await buildSecureMessage(accountId, mail, files, secure)
+  const build =
+    secure.protocol === 'smime'
+      ? (await import('./smimeWrite')).buildSmimeMessage
+      : (await import('./pgpWrite')).buildSecureMessage
+  const raw = await build(accountId, mail, files, secure)
   const rcptTo = [
     ...new Set([...mail.to, ...mail.cc, ...mail.bcc].map((a) => a.email.trim())),
   ].filter(Boolean)
@@ -375,6 +380,13 @@ export function quoteBlock(
     : `<p>${quoteHeaderLine(header)}</p>${quoted}`
 }
 
+/** An opaque S/MIME message is treated as encrypted until its CMS type is known. */
+export function replyEncryption(body: EmailBody): SecureProtocol | undefined {
+  const pgp = pgpKind(body)
+  if (pgp === 'mimeEncrypted' || pgp === 'inlineEncrypted') return 'pgp'
+  if (smimeKind(body) === 'smimeMime') return 'smime'
+}
+
 export function buildReply(
   accountId: string,
   header: EmailHeader,
@@ -427,9 +439,11 @@ export function buildReply(
           .filter(notMe)
           .filter((a) => !to.some((t) => t.email === a.email))
       : []
+  const encrypt = body && replyEncryption(body)
   return {
     to,
     cc,
+    ...(encrypt ? { encrypt } : {}),
     subject: subjectPrefix + baseSubject,
     quotedHtml,
     quoteSource,

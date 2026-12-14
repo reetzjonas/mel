@@ -25,6 +25,7 @@ const ACCOUNT_TABLES = [
   'events',
   'submissions',
   'pgpKeys',
+  'smimeKeys',
 ] as const
 
 /** Load the encrypted-flag set into the middleware. Call once at startup. */

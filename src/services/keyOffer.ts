@@ -1,6 +1,12 @@
 import type { Key } from 'openpgp'
 import { emptyContact, storedContact } from '../domain/contact'
-import { keyFromText, keyKind, keyText, type ContactKey } from '../domain/contactKey'
+import {
+  keyFromText,
+  keyKind,
+  keyText,
+  SMIME_MEDIA_TYPE,
+  type ContactKey,
+} from '../domain/contactKey'
 import type { EmailAddress } from '../domain/email'
 import type { KeyInfo } from '../domain/pgp'
 import { db } from '../storage/db'
@@ -59,10 +65,7 @@ export async function offerKey(
 
   const addr = norm(sender.email)
   const openpgp = await loadOpenpgp()
-  const rows = await db.contacts.where('accountId').equals(accountId).toArray()
-  const cards = rows
-    .map((r) => storedContact(openEnvelope(r.payload)))
-    .filter((c) => c.emails.some((e) => norm(e.value) === addr))
+  const cards = await cardsWith(accountId, addr)
   const stored: string[] = []
   for (const card of cards) {
     for (const k of card.cryptoKeys) {
@@ -82,10 +85,50 @@ export async function offerKey(
   return { kind: 'add', sender: who, info, key: contactKey, contactId: cards[0]?.id ?? null }
 }
 
+async function cardsWith(accountId: string, addr: string) {
+  const rows = await db.contacts.where('accountId').equals(accountId).toArray()
+  return rows
+    .map((r) => storedContact(openEnvelope(r.payload)))
+    .filter((c) => c.emails.some((e) => norm(e.value) === addr))
+}
+
+/** The contact a key for this address goes onto: the first card with it, or null for a new one. */
+async function firstCardWith(accountId: string, email: string): Promise<string | null> {
+  return (await cardsWith(accountId, norm(email)))[0]?.id ?? null
+}
+
+/** Pin a verified certificate offered in the reader, without replacing an earlier pin. */
+export async function saveOfferedCertificate(
+  accountId: string,
+  sender: EmailAddress,
+  certificate: string,
+): Promise<'saved' | 'differs'> {
+  const { certInfo, contactCertsFor, fromBase64, readCertificate, notifySmimeChanged } =
+    await import('./smimeKeys')
+  const cert = await readCertificate(fromBase64(certificate))
+  const address = norm(sender.email)
+  const offered = cert && (await certInfo(cert))
+  if (!offered?.emails.includes(address)) throw new Error('Certificate does not match contact')
+  for (const existing of await contactCertsFor(accountId, address)) {
+    const pinned = await certInfo(existing)
+    if (!pinned.emails.includes(address)) continue
+    if (pinned.fingerprint !== offered.fingerprint) return 'differs'
+    notifySmimeChanged()
+    return 'saved'
+  }
+  await saveOfferedKey(accountId, {
+    sender,
+    contactId: await firstCardWith(accountId, address),
+    key: { uri: `data:${SMIME_MEDIA_TYPE};base64,${certificate}`, mediaType: SMIME_MEDIA_TYPE },
+  })
+  notifySmimeChanged()
+  return 'saved'
+}
+
 /** Save the offered key: onto the sender's card, or onto a new one for them. */
 export async function saveOfferedKey(
   accountId: string,
-  offer: Extract<KeyOffer, { kind: 'add' }>,
+  offer: Pick<Extract<KeyOffer, { kind: 'add' }>, 'sender' | 'key' | 'contactId'>,
 ): Promise<void> {
   if (offer.contactId) {
     const row = await db.contacts.get([accountId, offer.contactId])

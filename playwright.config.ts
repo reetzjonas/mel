@@ -60,6 +60,7 @@ export default defineConfig({
         '**/initial-sync.spec.ts',
         '**/unsubscribe.spec.ts',
         '**/pgp.spec.ts',
+        '**/smime.spec.ts',
         '**/mail-actions.spec.ts',
         '**/contacts.spec.ts',
         '**/calendar.spec.ts',

@@ -154,8 +154,16 @@ function KeyField({
   const [text, setText] = useState('')
   const [failed, setFailed] = useState(false)
 
-  const take = (raw: string) => {
-    const key = keyFromText(raw)
+  const take = async (bytes: Uint8Array) => {
+    const textKey = keyFromText(new TextDecoder().decode(bytes))
+    if (!textKey && bytes[0] !== 0x30) {
+      setFailed(true)
+      return
+    }
+    const key =
+      textKey && keyKind(textKey) === 'pgp'
+        ? textKey
+        : await import('../../services/smimeKeys').then((m) => m.contactCertificateKey(bytes))
     if (!key) {
       setFailed(true)
       return
@@ -230,7 +238,7 @@ function KeyField({
               // a broken one.
               className={`${secondaryButtonClass} disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-ink-muted`}
               disabled={!text.trim()}
-              onClick={() => take(text)}
+              onClick={() => void take(new TextEncoder().encode(text)).catch(() => setFailed(true))}
             >
               {t('contacts.key.add')}
             </button>
@@ -264,10 +272,10 @@ function KeyField({
               const file = e.target.files?.[0]
               e.target.value = ''
               if (!file) return
-              // A binary certificate reads as mojibake and fails the same way
-              // a stray paragraph does, which is the honest outcome: mel has
-              // no way to tell the user what it would be storing.
-              void file.text().then(take, () => setFailed(true))
+              void file
+                .arrayBuffer()
+                .then((bytes) => take(new Uint8Array(bytes)))
+                .catch(() => setFailed(true))
             }}
           />
         </div>

@@ -246,6 +246,29 @@ describe('buildReply', () => {
     expect(init.quotedHtml).toContain('so far')
   })
 
+  it.each([
+    ['application/pgp-encrypted', 'pgp'],
+    ['application/pkcs7-mime', 'smime'],
+  ] as const)('starts a reply to %s with encryption enabled', (type, protocol) => {
+    const encrypted = body({
+      html: null,
+      text: null,
+      attachments: [
+        {
+          partId: '2',
+          blobId: 'ciphertext',
+          type,
+          size: 512,
+          name: null,
+          disposition: 'attachment',
+          cid: null,
+        },
+      ],
+    })
+    const init = buildReply(ACC, incoming(), encrypted, 'reply', 'alice@localhost')
+    expect(init.encrypt).toBe(protocol)
+  })
+
   it('defers a forward the same way, keeping its own header line', () => {
     const init = buildReply(ACC, incoming(), null, 'forward', 'alice@localhost')
     expect(init.quotedHtml).toBeUndefined()

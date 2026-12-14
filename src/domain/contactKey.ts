@@ -7,10 +7,8 @@
  * private key has no business in one. The user's own private key is a separate
  * problem with a separate home (issue #63, part 2).
  *
- * mel stores the key the way the card carries it and understands two text
- * forms: PGP's ASCII armor and PEM. Anything else — a DER certificate, say —
- * still round-trips untouched, it just cannot be named or offered as a
- * download under the right extension.
+ * mel recognises PGP ASCII armor, PEM, and labelled DER certificates.
+ * Keys it cannot read still round-trip untouched.
  */
 
 export interface ContactKey {
@@ -122,5 +120,6 @@ export function keyFileName(key: ContactKey, contactName: string): string {
       .replace(/[^\p{L}\p{N}]+/gu, '-')
       .replace(/^-|-$/g, '') || 'contact'
   const kind = keyKind(key)
-  return `${stem}${kind === 'pgp' ? '.asc' : kind === 'smime' ? '.pem' : '.key'}`
+  const ext = kind === 'pgp' ? '.asc' : kind === 'smime' ? (keyText(key) ? '.pem' : '.cer') : '.key'
+  return `${stem}${ext}`
 }

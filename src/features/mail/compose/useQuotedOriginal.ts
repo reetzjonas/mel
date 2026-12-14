@@ -1,9 +1,9 @@
 import type { Editor } from '@tiptap/react'
-import { useEffect, type Dispatch } from 'react'
+import { useEffect, useState, type Dispatch } from 'react'
 import type { ComposeInit } from '../../../domain/compose'
 import { inlineAttachments } from '../../../lib/inlineImages'
 import { getEmailBody } from '../../../services/mail'
-import { fileAttachments, quoteBlock } from '../../../services/send'
+import { fileAttachments, quoteBlock, replyEncryption } from '../../../services/send'
 import type { ComposeAction } from './composeForm'
 
 /*
@@ -19,9 +19,11 @@ export function useQuotedOriginal(
   editor: Editor | null,
   source: ComposeInit['quoteSource'],
   dispatch: Dispatch<ComposeAction>,
-): void {
+) {
+  const key = source && JSON.stringify([source.accountId, source.header.id, source.mode])
+  const [checked, setChecked] = useState<string>()
   useEffect(() => {
-    if (!source || !editor) return
+    if (!source || !editor || !key) return
     let alive = true
     void getEmailBody(source.accountId, source.header.id)
       .then((body) => {
@@ -29,6 +31,11 @@ export function useQuotedOriginal(
         dispatch({ type: 'addInlineImages', images: inlineAttachments(body) })
         if (source.mode === 'forward') {
           dispatch({ type: 'addAttachments', attachments: fileAttachments(body) })
+        } else {
+          const protocol = replyEncryption(body)
+          if (protocol) {
+            dispatch({ type: 'secure', value: { protocol, sign: true, encrypt: true } })
+          }
         }
         editor.commands.insertContentAt(
           editor.state.doc.content.size,
@@ -41,8 +48,12 @@ export function useQuotedOriginal(
         // just without the quote. Saying so would be noise in a window the
         // user is already writing in.
       })
+      .finally(() => {
+        if (alive) setChecked(key)
+      })
     return () => {
       alive = false
     }
-  }, [editor, source, dispatch])
+  }, [editor, source, key, dispatch])
+  return Boolean(source && source.mode !== 'forward' && key !== checked)
 }

@@ -117,12 +117,13 @@ function findDelimiter(
   text: string,
   boundary: string,
   from: number,
-): { lineStart: number; next: number } | null {
+): { lineStart: number; next: number; closing: boolean } | null {
   const marker = `--${boundary}`
   let at = text.indexOf(marker, from)
   while (at !== -1) {
     const atLineStart = at === 0 || text[at - 1] === '\n'
-    const rest = text.slice(at + marker.length, at + marker.length + 80)
+    const end = text.indexOf('\n', at + marker.length)
+    const rest = text.slice(at + marker.length, end === -1 ? text.length : end + 1)
     const tail = /^(--)?[ \t]*(\r?\n|$)/.exec(rest)
     if (atLineStart && tail) {
       // The line break before the delimiter belongs to the delimiter
@@ -130,7 +131,7 @@ function findDelimiter(
       let lineStart = at
       if (text[lineStart - 1] === '\n') lineStart--
       if (text[lineStart - 1] === '\r') lineStart--
-      return { lineStart, next: at + marker.length + tail[0].length }
+      return { lineStart, next: at + marker.length + tail[0].length, closing: Boolean(tail[1]) }
     }
     at = text.indexOf(marker, at + 1)
   }
@@ -152,29 +153,60 @@ function findDelimiter(
  * it would be wrong.
  */
 export function splitSigned(raw: Uint8Array): { signed: Uint8Array; signature: string } | null {
+  const entity = splitSignedEntity(raw)
+  if (entity?.protocol !== PGP_SIGNATURE) return null
+  const begin = entity.signaturePart.indexOf(SIGNATURE_BEGIN)
+  const end = entity.signaturePart.indexOf(SIGNATURE_END)
+  if (begin === -1 || end === -1) return null
+  return {
+    signed: entity.signed,
+    signature: entity.signaturePart.slice(begin, end + SIGNATURE_END.length),
+  }
+}
+
+/**
+ * A top-level `multipart/signed` taken apart, whatever signed it: the
+ * `protocol` parameter (lower case), the first part exactly as signed, and
+ * the second part, headers and body, as a byte-for-byte string. OpenPGP
+ * (`splitSigned`) and S/MIME (domain/smime.ts) each read their own
+ * signature out of that second part.
+ */
+export function splitSignedEntity(
+  raw: Uint8Array,
+): { protocol: string; signed: Uint8Array; signaturePart: string } | null {
   const text = binaryString(raw)
   const { headers, bodyStart } = headerBlock(text)
   const type = header(headers, 'Content-Type')
   if (!type || !/^multipart\/signed\b/i.test(type)) return null
-  if ((param(type, 'protocol') ?? '').toLowerCase() !== PGP_SIGNATURE) return null
   const boundary = param(type, 'boundary')
   if (!boundary) return null
 
   const first = findDelimiter(text, boundary, bodyStart)
-  if (!first) return null
+  if (!first || first.closing) return null
   const second = findDelimiter(text, boundary, first.next)
-  if (!second) return null
+  if (!second || second.closing) return null
   const third = findDelimiter(text, boundary, second.next)
-  if (!third) return null
-
-  const sigPart = text.slice(second.next, third.lineStart)
-  const begin = sigPart.indexOf(SIGNATURE_BEGIN)
-  const end = sigPart.indexOf(SIGNATURE_END)
-  if (begin === -1 || end === -1) return null
+  if (!third?.closing) return null
 
   return {
+    protocol: (param(type, 'protocol') ?? '').toLowerCase(),
     signed: canonicalLines(raw.subarray(first.next, second.lineStart)),
-    signature: sigPart.slice(begin, end + SIGNATURE_END.length),
+    signaturePart: text.slice(second.next, third.lineStart),
+  }
+}
+
+/** The body of a MIME part given as a byte-for-byte string, past its headers. */
+export function partBody(part: string): string {
+  return part.slice(headerBlock(part).bodyStart)
+}
+
+/** Top-level headers of a MIME entity; offsets into the original bytes. */
+export function mimeHead(raw: Uint8Array) {
+  const { headers, bodyStart } = headerBlock(binaryString(raw.subarray(0, 64 * 1024)))
+  return {
+    type: header(headers, 'Content-Type')?.split(';')[0]?.trim().toLowerCase(),
+    transfer: header(headers, 'Content-Transfer-Encoding')?.toLowerCase(),
+    bodyStart,
   }
 }
 
@@ -253,10 +285,18 @@ export function needsBackup(own: OwnKey): boolean {
 
 /** How a signature checked out. */
 export type SignatureCheck =
-  /** Made by a key that belongs to the sender, and the content is unchanged. */
-  | { state: 'valid'; signer: string; fingerprint: string; own: boolean }
-  /** Signed, but by no key mel holds for this sender: nothing can be said. */
-  | { state: 'unknownKey'; keyId: string }
+  /**
+   * Made by a key that belongs to the sender, and the content is unchanged.
+   * `via` says what vouched for the key: for OpenPGP always the contact card;
+   * for S/MIME a certification authority mel trusts, or the card.
+   */
+  | { state: 'valid'; signer: string; fingerprint: string; own: boolean; via?: 'ca' | 'card' }
+  /**
+   * Signed, but by no key mel holds for this sender: nothing can be said.
+   * An S/MIME signature carries its certificate (base64 DER), which can be
+   * saved to the sender's card so the next one is recognised.
+   */
+  | { state: 'unknownKey'; keyId: string; certificate?: string; differentPin?: true }
   /** A known key, and the content does not match what it signed. */
   | { state: 'invalid' }
 

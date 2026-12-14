@@ -1,5 +1,6 @@
 import type { EmailAddress, EmailHeader } from './email'
 import type { OutgoingAttachment } from './identity'
+import type { SecureProtocol } from './secureMail'
 
 /** What a compose window starts out with. */
 export interface ComposeInit {
@@ -28,7 +29,7 @@ export interface ComposeInit {
    */
   bodyHtml?: string
   /** Start out encrypted and signed: a reply to a message that was encrypted. */
-  encrypt?: boolean
+  encrypt?: SecureProtocol
   /**
    * The existing draft this compose window continues. Autosave replaces that
    * message instead of creating a second one, and sending destroys it.

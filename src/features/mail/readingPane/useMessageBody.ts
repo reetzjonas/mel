@@ -23,7 +23,19 @@ export function useMessageBody(accountId: string, expanded: EmailHeader, ownEmai
    * quoted in the clear into a reply that goes out unencrypted.
    */
   const secure = useSecureMessage(accountId, expanded, body, ownEmail)
-  const encryptedMail = secure.kind === 'mimeEncrypted' || secure.kind === 'inlineEncrypted'
+  // An opaque S/MIME message is encrypted or only signed, which shows once it
+  // is opened; until then it is treated as the stricter of the two.
+  const encryptedMail =
+    secure.kind === 'mimeEncrypted' ||
+    secure.kind === 'inlineEncrypted' ||
+    (secure.kind === 'smimeMime' &&
+      secure.view !== null &&
+      !(
+        secure.view &&
+        secure.view !== 'pending' &&
+        secure.view.state === 'open' &&
+        !secure.view.encrypted
+      ))
 
   // Fetching the body is keyed on the message identity alone: a keyword
   // change elsewhere (flag, read state) must not reset this to 'loading' and

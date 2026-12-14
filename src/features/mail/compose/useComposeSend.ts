@@ -4,7 +4,8 @@ import { useUi } from '../../../app/store'
 import type { ComposeInit } from '../../../domain/compose'
 import type { Identity } from '../../../domain/identity'
 import { t } from '../../../lib/i18n'
-import type { SecureOptions, SecureSendError } from '../../../services/pgpWrite'
+import type { SecureOptions } from '../../../domain/secureMail'
+import { SecureSendError } from '../../../services/pgpWrite'
 import { parseAddresses, sendMail } from '../../../services/send'
 import { secureProblemText } from '../secureSend'
 import { toOutgoingEmail, type ComposeForm } from './composeForm'
@@ -17,6 +18,7 @@ export function useComposeSend({
   form,
   identity,
   secure,
+  checkingOriginal,
   settledDraftId,
   onError,
   onClose,
@@ -27,6 +29,7 @@ export function useComposeSend({
   form: ComposeForm
   identity: Identity | undefined
   secure: SecureOptions
+  checkingOriginal: boolean
   /** The draft to destroy once the message is out, after any save in flight. */
   settledDraftId: () => Promise<string | null>
   onError: (message: string | null) => void
@@ -36,6 +39,7 @@ export function useComposeSend({
   const [busy, setBusy] = useState(false)
 
   async function send() {
+    if (checkingOriginal) return
     if (!parseAddresses(form.to).length) {
       onError(t('compose.missingRecipient'))
       return
@@ -64,12 +68,23 @@ export function useComposeSend({
         },
       })
     } catch (e) {
-      const problem = e instanceof Error && 'problem' in e ? (e as SecureSendError).problem : null
+      const problem = e instanceof SecureSendError ? e.problem : null
       // A missing key or a locked one is already said, live, by the notice
       // above the footer, which goes away once fixed; a copy of it here would
       // stay standing after the recipient was corrected.
-      if (problem?.kind === 'missingKeys' || problem?.kind === 'locked') return
-      onError(problem ? secureProblemText(problem) : e instanceof Error ? e.message : String(e))
+      if (
+        problem?.kind === 'missingKeys' ||
+        problem?.kind === 'locked' ||
+        problem?.kind === 'blindCopy'
+      )
+        return
+      onError(
+        problem
+          ? secureProblemText(problem, secure.protocol)
+          : e instanceof Error
+            ? e.message
+            : String(e),
+      )
     } finally {
       setBusy(false)
     }

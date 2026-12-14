@@ -1,11 +1,22 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { t, tf } from '../../lib/i18n'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { t } from '../../lib/i18n'
 import type { EmailAddress } from '../../domain/email'
 import { keysVersion, onKeysChanged, unlockedKeys, unlockOwnKeys } from '../../services/pgpKeys'
-import type { SecureOptions } from '../../services/pgpWrite'
+import type { SecureOptions, SecureProtocol } from '../../domain/secureMail'
+import { normalAddress } from '../../domain/smime'
+import {
+  isCertUnlocked,
+  onSmimeChanged,
+  smimeVersion,
+  unlockOwnCertificates,
+} from '../../services/smimeKeys'
 import { Icon, type IconName } from '../../ui/Icon'
 import { Tooltip } from '../../ui/Tooltip'
 import { WkdLookup } from '../pgp/WkdLookup'
+import { secureProblemText } from './secureSend'
+
+type SelectedSecurity = SecureOptions & { readonly protocol: SecureProtocol }
 
 /**
  * The recipients an encrypted message could not reach, looked up as the
@@ -14,26 +25,34 @@ import { WkdLookup } from '../pgp/WkdLookup'
  */
 function useMissingKeys(
   accountId: string,
-  encrypt: boolean,
-  recipients: EmailAddress[],
+  value: SelectedSecurity,
+  key: string,
   /** Moves when a key was saved from here, so the list is looked up again. */
   saved: number,
 ): string[] {
-  const key = recipients.map((r) => r.email.toLowerCase()).join(',')
   const [result, setResult] = useState<{ key: string; missing: string[] } | null>(null)
+  const { encrypt, protocol } = value
   useEffect(() => {
     if (!encrypt || !key) return
     let alive = true
     const timer = setTimeout(() => {
-      void import('../../services/pgpWrite')
-        .then(({ recipientsWithoutKey }) => recipientsWithoutKey(accountId, key.split(',')))
+      const lookup =
+        protocol === 'smime'
+          ? import('../../services/smimeWrite').then((m) =>
+              m.recipientsWithoutCertificate(accountId, key.split(',')),
+            )
+          : import('../../services/pgpWrite').then((m) =>
+              m.recipientsWithoutKey(accountId, key.split(',')),
+            )
+      void lookup
         .then((missing) => alive && setResult({ key, missing }))
+        .catch(() => alive && setResult(null))
     }, 300)
     return () => {
       alive = false
       clearTimeout(timer)
     }
-  }, [accountId, encrypt, key, saved])
+  }, [accountId, encrypt, key, protocol, saved])
   return encrypt && result?.key === key ? result.missing : []
 }
 
@@ -71,13 +90,35 @@ function Toggle({
 /** The two switches, for the composer's footer. */
 export function SecurityToggles({
   value,
+  protocols,
   onChange,
 }: {
-  value: SecureOptions
+  value: SelectedSecurity
+  protocols: SecureProtocol[]
   onChange: (next: SecureOptions) => void
 }) {
   return (
     <>
+      {protocols.length > 1 ? (
+        <select
+          aria-label={t('compose.securityProtocol')}
+          value={value.protocol}
+          onChange={(e) =>
+            onChange({ ...value, protocol: e.target.value === 'smime' ? 'smime' : 'pgp' })
+          }
+          className="min-h-11 rounded-control bg-surface px-1 text-xs text-ink-muted sm:min-h-8"
+        >
+          {protocols.map((protocol) => (
+            <option key={protocol} value={protocol}>
+              {t(protocol === 'smime' ? 'compose.smime' : 'compose.openPgp')}
+            </option>
+          ))}
+        </select>
+      ) : (
+        value.protocol === 'smime' && (
+          <span className="text-xs text-ink-muted">{t('compose.smime')}</span>
+        )
+      )}
       <Toggle
         icon="lock"
         label={t('compose.encrypt')}
@@ -85,7 +126,7 @@ export function SecurityToggles({
         // Encrypting turns signing on with it, the way other clients pair
         // them: an encrypted message nobody can attribute is the odd case.
         onToggle={() =>
-          onChange({ encrypt: !value.encrypt, sign: value.encrypt ? value.sign : true })
+          onChange({ ...value, encrypt: !value.encrypt, sign: value.encrypt ? value.sign : true })
         }
       />
       <Toggle
@@ -105,37 +146,65 @@ export function SecurityToggles({
  */
 export function SecurityNotices({
   accountId,
+  from,
   value,
+  available,
+  blindCopy,
   recipients,
 }: {
   accountId: string
-  value: SecureOptions
+  from: string | undefined
+  value: SelectedSecurity
+  available: boolean | undefined
+  blindCopy: boolean
   recipients: EmailAddress[]
 }) {
   useSyncExternalStore(onKeysChanged, keysVersion)
+  useSyncExternalStore(onSmimeChanged, smimeVersion)
+  const { protocol, sign, encrypt } = value
+  const smime = protocol === 'smime'
+  const sender = useLiveQuery(async () => {
+    if (!smime || !from || (!encrypt && !sign)) return undefined
+    const { smimeSender } = await import('../../services/smimeWrite')
+    return smimeSender(accountId, from, { sign, encrypt })
+  }, [accountId, from, smime, encrypt, sign])
   const [saved, setSaved] = useState(0)
-  const missing = useMissingKeys(accountId, value.encrypt, recipients, saved)
-  const locked = value.sign && unlockedKeys(accountId).length === 0
+  const addresses = recipients
+    .map((r) => normalAddress(r.email))
+    .filter((email) => !smime || email !== normalAddress(from ?? ''))
+  const missing = useMissingKeys(accountId, value, addresses.join(','), saved)
+  const missingOwn = smime ? sender === null : available === false
+  const locked =
+    sign &&
+    (smime
+      ? sender && !isCertUnlocked(accountId, sender.own.fingerprint)
+      : available && unlockedKeys(accountId).length === 0)
   const [pass, setPass] = useState('')
   const [wrong, setWrong] = useState(false)
   const [busy, setBusy] = useState(false)
   if (!value.encrypt && !value.sign) return null
   return (
     <div role="status" className="space-y-1 border-t border-line px-4 py-2 text-xs text-ink-muted">
+      {missingOwn && (
+        <p className="text-danger">{secureProblemText({ kind: 'noOwnKey' }, protocol)}</p>
+      )}
+      {smime && encrypt && blindCopy && <p className="text-danger">{t('smime.blindCopy')}</p>}
       {missing.length > 0 && (
         <div className="space-y-1">
           <p className="text-danger">
-            {tf('compose.noKeyFor', { recipients: missing.join(', ') })}
+            {secureProblemText({ kind: 'missingKeys', addresses: missing }, protocol)}
           </p>
-          <WkdLookup
-            key={missing.join(',')}
-            accountId={accountId}
-            addresses={missing.map(
-              (email) =>
-                recipients.find((r) => r.email.toLowerCase() === email) ?? { name: null, email },
-            )}
-            onSaved={() => setSaved((n) => n + 1)}
-          />
+          {!smime && (
+            <WkdLookup
+              key={missing.join(',')}
+              accountId={accountId}
+              addresses={missing.map(
+                (email) =>
+                  recipients.find((r) => r.email.toLowerCase() === email) ?? { name: null, email },
+              )}
+              onSaved={() => setSaved((n) => n + 1)}
+            />
+          )}
         </div>
       )}
       {locked && (
@@ -146,15 +215,17 @@ export function SecurityNotices({
             if (!pass) return
             setBusy(true)
             setWrong(false)
-            void unlockOwnKeys(accountId, pass)
+            const unlock = smime ? unlockOwnCertificates : unlockOwnKeys
+            void unlock(accountId, pass)
               .then((n) => {
-                if (n) setPass('')
+                if (n && (!sender || isCertUnlocked(accountId, sender.own.fingerprint))) setPass('')
                 else setWrong(true)
               })
+              .catch(() => setWrong(true))
               .finally(() => setBusy(false))
           }}
         >
-          <span>{t('compose.keyLocked')}</span>
+          <span>{secureProblemText({ kind: 'locked' }, protocol)}</span>
           <input
             type="password"
             aria-label={t('pgp.passphrase')}

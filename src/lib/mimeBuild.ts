@@ -3,7 +3,7 @@ import type { EmailAddress } from '../domain/email'
 
 /**
  * Writing a MIME message by hand, for the one kind the server cannot build
- * for us: OpenPGP mail (issue #63).
+ * for us: OpenPGP and S/MIME mail.
  *
  * Everything else goes out as a JMAP Email object that the server turns into
  * MIME. A signed message cannot: the signature covers the exact bytes of its
@@ -182,6 +182,33 @@ export function encryptedEntity(armored: string): string {
     'multipart/encrypted',
     [version, cipher],
     '; protocol="application/pgp-encrypted"',
+  )
+}
+
+/** RFC 8551 §3.5.3: the exact signed entity and the detached CMS signature. */
+export function smimeSignedEntity(entity: string, signature: Uint8Array): string {
+  const sig = leaf(
+    [
+      'Content-Type: application/pkcs7-signature; name="smime.p7s"',
+      'Content-Disposition: attachment; filename="smime.p7s"',
+    ],
+    signature,
+  )
+  return multipart(
+    'multipart/signed',
+    [entity, sig],
+    '; micalg=sha-256; protocol="application/pkcs7-signature"',
+  )
+}
+
+/** RFC 8551 §3.3: the enveloped CMS object is the entire outer MIME entity. */
+export function smimeEncryptedEntity(envelope: Uint8Array): string {
+  return leaf(
+    [
+      'Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name="smime.p7m"',
+      'Content-Disposition: attachment; filename="smime.p7m"',
+    ],
+    envelope,
   )
 }
 

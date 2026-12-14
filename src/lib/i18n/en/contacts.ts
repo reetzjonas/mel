@@ -57,7 +57,7 @@ export const contacts = {
   'contacts.key.paste': 'Paste the key',
   'contacts.key.placeholder': '-----BEGIN PGP PUBLIC KEY BLOCK-----',
   'contacts.key.failed':
-    'That is not a public key mel can read. It takes a PGP key block or a PEM certificate.',
+    'That is not a public key mel can read. Use a PGP key block or a PEM or DER certificate.',
   'contacts.openLink': 'Open',
   'contacts.call': 'Call',
   'contacts.showOnMap': 'Show on map',
