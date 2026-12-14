@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   ThemeContext,
-  STORAGE_KEY,
   THEME_PREFERENCE_EVENT,
+  storedThemePreference,
+  storeThemePreference,
   type ThemePreference,
 } from '../lib/theme'
 import { applyThemeTuning, useThemeTuning } from '../lib/themeTuning'
@@ -13,9 +14,7 @@ function resolve(pref: ThemePreference): 'light' | 'dark' {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPreference] = useState<ThemePreference>(
-    () => (localStorage.getItem(STORAGE_KEY) as ThemePreference | null) ?? 'system',
-  )
+  const [preference, setPreference] = useState<ThemePreference>(storedThemePreference)
 
   // A value applied by a remote sync writes storage directly (there is no
   // module-level store for this the way theme tuning has); this is what
@@ -23,7 +22,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // one that mounts.
   useEffect(() => {
     const onRemote = () => {
-      setPreference((localStorage.getItem(STORAGE_KEY) as ThemePreference | null) ?? 'system')
+      setPreference(storedThemePreference())
     }
     window.addEventListener(THEME_PREFERENCE_EVENT, onRemote)
     return () => window.removeEventListener(THEME_PREFERENCE_EVENT, onRemote)
@@ -32,7 +31,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const { tuning } = useThemeTuning()
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, preference)
+    storeThemePreference(preference)
     /*
      * The tuning is re-derived here rather than once at startup, and it has to
      * be: light and dark share their hues but not their lightness, so the

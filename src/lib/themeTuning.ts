@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { PREF, readPref, writePref } from './preferences'
 import {
   clampToSrgb,
   contrastRatio,
@@ -147,11 +148,9 @@ export function contrastChecks(palette: ReadonlyMap<string, string>): ContrastCh
   return out
 }
 
-const STORAGE_KEY = 'mel:theme-tuning'
-
 export function readStoredTuning(): ThemeTuning | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = readPref(PREF.themeTuning)
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<ThemeTuning>
     const numbers = [parsed.accentHue, parsed.accentChroma, parsed.surfaceHue, parsed.surfaceTint]
@@ -164,12 +163,7 @@ export function readStoredTuning(): ThemeTuning | null {
 }
 
 function storeTuning(tuning: ThemeTuning | null): void {
-  try {
-    if (tuning) localStorage.setItem(STORAGE_KEY, JSON.stringify(tuning))
-    else localStorage.removeItem(STORAGE_KEY)
-  } catch {
-    /* private window: the theme lasts as long as the tab does */
-  }
+  writePref(PREF.themeTuning, tuning ? JSON.stringify(tuning) : null)
 }
 
 /*

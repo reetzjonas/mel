@@ -1,8 +1,8 @@
+import { prefKey } from './preferences'
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   applyHiddenCalendarsSilently,
-  hiddenCalendarsKey,
   readHiddenCalendars,
   useHiddenCalendars,
 } from './hiddenCalendars'
@@ -19,7 +19,7 @@ describe('readHiddenCalendars', () => {
   })
 
   it('survives a corrupted value rather than throwing', () => {
-    localStorage.setItem(hiddenCalendarsKey(ACC), 'not json')
+    localStorage.setItem(prefKey.hiddenCalendars(ACC), 'not json')
     expect(readHiddenCalendars(ACC)).toEqual([])
   })
 })
@@ -39,7 +39,7 @@ describe('useHiddenCalendars', () => {
   })
 
   it('reads freshly when the account switches, rather than keeping the last one’s value', () => {
-    localStorage.setItem(hiddenCalendarsKey('other'), JSON.stringify(['cal-9']))
+    localStorage.setItem(prefKey.hiddenCalendars('other'), JSON.stringify(['cal-9']))
     const { result, rerender } = renderHook(({ id }) => useHiddenCalendars(id), {
       initialProps: { id: ACC as string | undefined },
     })

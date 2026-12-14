@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { prefKey, readPref, writePref } from './preferences'
 
 /**
  * Per-account calendar visibility toggles.
@@ -13,13 +14,9 @@ import { useEffect, useState } from 'react'
  */
 const EVENT = 'mel:hidden-calendars'
 
-export function hiddenCalendarsKey(accountId: string): string {
-  return `mel:cal:hidden:${accountId}`
-}
-
 export function readHiddenCalendars(accountId: string): string[] {
   try {
-    const raw = localStorage.getItem(hiddenCalendarsKey(accountId))
+    const raw = readPref(prefKey.hiddenCalendars(accountId))
     return raw ? (JSON.parse(raw) as string[]) : []
   } catch {
     return []
@@ -28,7 +25,7 @@ export function readHiddenCalendars(accountId: string): string[] {
 
 /** Write a remote value in directly, without the toggle's own event dispatch loop. */
 export function applyHiddenCalendarsSilently(accountId: string, ids: string[]): void {
-  localStorage.setItem(hiddenCalendarsKey(accountId), JSON.stringify(ids))
+  writePref(prefKey.hiddenCalendars(accountId), JSON.stringify(ids))
   window.dispatchEvent(new Event(EVENT))
 }
 
@@ -56,7 +53,7 @@ export function useHiddenCalendars(accountId: string | undefined) {
       const next = new Set(cur)
       if (next.has(calendarId)) next.delete(calendarId)
       else next.add(calendarId)
-      localStorage.setItem(hiddenCalendarsKey(accountId), JSON.stringify([...next]))
+      writePref(prefKey.hiddenCalendars(accountId), JSON.stringify([...next]))
       return next
     })
   }

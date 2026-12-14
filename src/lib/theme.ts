@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import { PREF, readPref, writePref } from './preferences'
 
 /*
  * The context and its hook, apart from the provider that fills them.
@@ -11,7 +12,15 @@ import { createContext, useContext } from 'react'
 
 export type ThemePreference = 'light' | 'dark' | 'system'
 
-export const STORAGE_KEY = 'mel:theme'
+/** The stored preference; anything unrecognised reads as following the system. */
+export function storedThemePreference(): ThemePreference {
+  const stored = readPref(PREF.theme)
+  return stored === 'light' || stored === 'dark' ? stored : 'system'
+}
+
+export function storeThemePreference(pref: ThemePreference): void {
+  writePref(PREF.theme, pref)
+}
 
 export interface ThemeContextValue {
   preference: ThemePreference
@@ -36,6 +45,6 @@ export const THEME_PREFERENCE_EVENT = 'mel:theme-preference'
 
 /** Apply a value pulled from sync, without going through `setPreference`. */
 export function applyThemePreferenceSilently(pref: ThemePreference): void {
-  localStorage.setItem(STORAGE_KEY, pref)
+  storeThemePreference(pref)
   window.dispatchEvent(new Event(THEME_PREFERENCE_EVENT))
 }

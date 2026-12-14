@@ -1,17 +1,16 @@
-import { t } from '../../../lib/i18n'
+import { languagePreference, setLanguagePreference, t } from '../../../lib/i18n'
 import { scheduleSettingsSync } from '../../../services/settings'
 import { Select } from '../../../ui/Select'
 
 export function LanguageSetting({ accountId }: { accountId?: string }) {
-  const stored = localStorage.getItem('mel:lang') ?? 'system'
   return (
     <Select
       className="sm:max-w-sm"
       aria-label={t('settings.language')}
-      defaultValue={stored}
+      defaultValue={languagePreference()}
       onChange={(e) => {
-        if (e.target.value === 'system') localStorage.removeItem('mel:lang')
-        else localStorage.setItem('mel:lang', e.target.value)
+        const lang = e.target.value
+        setLanguagePreference(lang === 'en' || lang === 'de' ? lang : 'system')
         if (accountId) void scheduleSettingsSync(accountId, ['lang'])
         location.reload()
       }}

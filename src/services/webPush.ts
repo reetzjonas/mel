@@ -1,3 +1,4 @@
+import { PREF, readPref, writePref } from '../lib/preferences'
 import type { WebPushProvider } from '../providers/types'
 import { db } from '../storage/db'
 import { connectionFor } from '../sync/connections'
@@ -11,8 +12,6 @@ import { connectionFor } from '../sync/connections'
  * worker broadcasts it back → PushSubscription/set update verificationCode.
  */
 
-const DEVICE_ID_KEY = 'mel:pushDeviceId'
-
 /*
  * The one change a push is for: mail arriving. `EmailDelivery` (RFC 8621
  * §1.5) moves only on delivery, where `Email` moves on every flag, move and
@@ -24,10 +23,10 @@ const DEVICE_ID_KEY = 'mel:pushDeviceId'
 export const PUSH_TYPES = ['EmailDelivery']
 
 function deviceClientId(): string {
-  let id = localStorage.getItem(DEVICE_ID_KEY)
+  let id = readPref(PREF.pushDeviceId)
   if (!id) {
     id = crypto.randomUUID()
-    localStorage.setItem(DEVICE_ID_KEY, id)
+    writePref(PREF.pushDeviceId, id)
   }
   return id
 }

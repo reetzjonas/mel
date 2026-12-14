@@ -19,7 +19,8 @@ vi.mock('../sync/outbox', () => ({
 
 const { useUi } = await import('../app/store')
 const { setThemeTuning } = await import('../lib/themeTuning')
-const { applyHiddenCalendarsSilently, hiddenCalendarsKey } = await import('../lib/hiddenCalendars')
+const { applyHiddenCalendarsSilently } = await import('../lib/hiddenCalendars')
+const { prefKey } = await import('../lib/preferences')
 const { applySettingsSilently, collectLocalSettings, scheduleSettingsSync } =
   await import('./settings')
 
@@ -70,7 +71,7 @@ describe('applySettingsSilently', () => {
 
     expect(localStorage.getItem('mel:theme')).toBe('dark')
     expect(useUi.getState().conversationView).toBe(false)
-    expect(localStorage.getItem(hiddenCalendarsKey(ACC))).toBe('["cal-9"]')
+    expect(localStorage.getItem(prefKey.hiddenCalendars(ACC))).toBe('["cal-9"]')
   })
 
   it('ignores a field with the wrong shape rather than crashing', () => {
