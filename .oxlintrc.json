@@ -15,6 +15,87 @@
       "rules": {
         "react/only-export-components": "off"
       }
+    },
+    {
+      // Layer boundaries (issue #145). Each later block restates the rule in
+      // full, since an override replaces a rule's options rather than adding
+      // to them. See AGENTS.md, Architecture rules.
+      "files": ["src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/providers/jmap", "**/providers/jmap/**"],
+                "message": "Reach the JMAP client through the provider contract (providers/types, providers/registry)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/services/**", "src/sync/**", "src/storage/**", "src/lib/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/providers/jmap", "**/providers/jmap/**"],
+                "message": "Reach the JMAP client through the provider contract (providers/types, providers/registry)."
+              },
+              {
+                "group": ["**/features/**", "**/app/**"],
+                "message": "Services, sync, storage and lib sit below the UI and must not import from features/ or app/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/domain/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/lib/**",
+                  "**/storage/**",
+                  "**/sync/**",
+                  "**/services/**",
+                  "**/providers/**",
+                  "**/features/**",
+                  "**/app/**",
+                  "**/ui/**"
+                ],
+                "message": "domain/ is provider-agnostic and depends on nothing else in src/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // The provider itself, the two entry points that wire it up (main.tsx
+      // relays the OAuth callback; the service worker is its own bundle), and
+      // tests, which build real provider pieces over fake transports.
+      "files": [
+        "src/providers/**",
+        "src/main.tsx",
+        "src/sw.ts",
+        "src/sw/**",
+        "src/test/**",
+        "**/*.test.ts",
+        "**/*.test.tsx"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
     }
   ]
 }
