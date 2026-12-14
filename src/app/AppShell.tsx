@@ -6,6 +6,7 @@ import { Compose } from '../features/mail/Compose'
 import { HelpOverlay } from '../features/mail/HelpOverlay'
 import { useAppBadge } from '../features/mail/appBadge'
 import { useAccounts } from '../features/mail/hooks'
+import { PgpBackupWarning } from '../features/settings/PgpKeySetting'
 import { SettingsDialog } from '../features/settings/SettingsDialog'
 import { StorageWarning } from '../features/settings/StorageQuota'
 import { useSettingsRoute } from '../features/settings/navigation'
@@ -232,6 +233,7 @@ export function AppShell() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-1">
+          {account && <PgpBackupWarning accountId={account.id} />}
           {account && (
             <StorageWarning accountId={account.id} enabled={account.capabilities.quota} />
           )}
@@ -256,6 +258,7 @@ export function AppShell() {
         <span className="min-w-0 flex-1 truncate text-sm font-semibold">
           {activeApp ? t(activeApp.key) : 'mel'}
         </span>
+        {account && <PgpBackupWarning accountId={account.id} />}
         {account && <StorageWarning accountId={account.id} enabled={account.capabilities.quota} />}
         <button
           type="button"

@@ -6,7 +6,8 @@ import { emptyContact, storedContact, type Contact } from '../domain/contact'
 import { keyFromText, keyText } from '../domain/contactKey'
 import { db } from '../storage/db'
 import { openEnvelope, sealPlain } from '../storage/envelope'
-import { autocryptOffer, ownAutocryptKeydata, saveAutocryptKey } from './autocrypt'
+import { autocryptOffer, ownAutocryptKeydata } from './autocrypt'
+import { saveOfferedKey } from './keyOffer'
 import { importOwnKey } from './pgpKeys'
 
 const ACC = 'acc-autocrypt'
@@ -138,14 +139,14 @@ describe('autocryptOffer', () => {
   })
 })
 
-describe('saveAutocryptKey', () => {
+describe('saveOfferedKey', () => {
   const sender = { name: 'Bob', email: 'bob@example.com' }
 
   it('adds the key to the card beside what it had', async () => {
     await db.contacts.put(card('c1', 'bob@example.com'))
     const offer = await autocryptOffer(ACC, header('bob@example.com', bob), sender)
     if (offer?.kind !== 'add') throw new Error('expected an offer')
-    await saveAutocryptKey(ACC, offer)
+    await saveOfferedKey(ACC, offer)
 
     const [saved] = await contacts()
     expect(saved!.cryptoKeys).toHaveLength(1)
@@ -163,7 +164,7 @@ describe('saveAutocryptKey', () => {
     ] as never)
     const offer = await autocryptOffer(ACC, header('bob@example.com', bob), sender)
     if (offer?.kind !== 'add') throw new Error('expected an offer')
-    await saveAutocryptKey(ACC, offer)
+    await saveOfferedKey(ACC, offer)
 
     const [made] = await contacts()
     expect(made).toMatchObject({

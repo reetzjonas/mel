@@ -3,7 +3,7 @@ import { useUi } from '../../app/store'
 import type { EmailBody, EmailHeader } from '../../domain/email'
 import { formatFingerprint } from '../../domain/pgp'
 import { t, tf } from '../../lib/i18n'
-import type { AutocryptOffer } from '../../services/autocrypt'
+import type { KeyOffer } from '../../services/keyOffer'
 import { Band } from './SecureNotice'
 
 /**
@@ -27,7 +27,7 @@ export function AutocryptNotice({
   const sender = email.from.length === 1 ? email.from[0]! : null
   const fromSelf = sender?.email.toLowerCase() === ownEmail.toLowerCase()
   const values = body.autocrypt
-  const [result, setResult] = useState<{ id: string; offer: AutocryptOffer | null } | null>(null)
+  const [result, setResult] = useState<{ id: string; offer: KeyOffer | null } | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -65,8 +65,8 @@ export function AutocryptNotice({
 
   const add = () => {
     setBusy(true)
-    void import('../../services/autocrypt')
-      .then(({ saveAutocryptKey }) => saveAutocryptKey(accountId, offer))
+    void import('../../services/keyOffer')
+      .then(({ saveOfferedKey }) => saveOfferedKey(accountId, offer))
       .then(
         () => {
           setResult({ id: email.id, offer: null })

@@ -12,6 +12,7 @@ const caps = (over: Partial<AccountCapabilities> = {}): AccountCapabilities => (
   vacation: true,
   files: false,
   quota: false,
+  serverEncryption: false,
   push: 'sse',
   webPush: true,
   ...over,

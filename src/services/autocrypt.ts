@@ -1,13 +1,8 @@
 import type { Key } from 'openpgp'
 import { parseAutocrypt } from '../domain/autocrypt'
-import { emptyContact, storedContact, type Contact } from '../domain/contact'
-import { keyFromText, keyKind, keyText, type ContactKey } from '../domain/contactKey'
 import type { EmailAddress } from '../domain/email'
-import type { KeyInfo } from '../domain/pgp'
-import { db, type ContactRow } from '../storage/db'
-import { openEnvelope } from '../storage/envelope'
-import { createContact, updateContact } from './contacts'
-import { describeKey, loadOpenpgp, ownKeys } from './pgpKeys'
+import { offerKey, type KeyOffer } from './keyOffer'
+import { loadOpenpgp, ownKeys } from './pgpKeys'
 
 /*
  * Autocrypt (issue #101): the user's public key goes out in a header of every
@@ -85,41 +80,15 @@ export async function ownAutocryptKeydata(
   return found
 }
 
-/** What the reading pane offers about a key found in a message. */
-export type AutocryptOffer =
-  /** The sender has no key in the contacts yet: offer to save this one. */
-  | {
-      kind: 'add'
-      sender: EmailAddress
-      info: KeyInfo
-      key: ContactKey
-      /** The contact to add it to; null means a new contact is made for the sender. */
-      contactId: string | null
-    }
-  /**
-   * The contacts hold a different key for the sender. Said as a warning and
-   * never acted on: it may be a new key, or someone who is not the sender.
-   */
-  | { kind: 'differs'; sender: EmailAddress; info: KeyInfo }
-
-function contactsWith(rows: ContactRow[], addr: string): Contact[] {
-  return rows
-    .map((r) => storedContact(openEnvelope(r.payload)))
-    .filter((c) => c.emails.some((e) => norm(e.value) === addr))
-}
-
 /**
- * Whether the message's Autocrypt header has anything worth saying.
- *
- * Null when there is no usable key in it, or when the contacts already hold
- * that very key. Comparing by fingerprint: a key that comes back with a new
- * expiry date is still the key the user already has.
+ * Whether the message's Autocrypt header has anything worth saying: the key
+ * in it, offered for the sender's card (see keyOffer.ts).
  */
 export async function autocryptOffer(
   accountId: string,
   values: string[] | null | undefined,
   sender: EmailAddress,
-): Promise<AutocryptOffer | null> {
+): Promise<KeyOffer | null> {
   const header = parseAutocrypt(values, sender.email)
   if (!header) return null
   const openpgp = await loadOpenpgp()
@@ -128,58 +97,8 @@ export async function autocryptOffer(
     key = await openpgp.readKey({
       binaryKey: Uint8Array.from(atob(header.keydata), (c) => c.charCodeAt(0)),
     })
-    await key.getEncryptionKey()
   } catch {
     return null
   }
-  const armored = key.armor()
-  const info = await describeKey(armored)
-  const contactKey = keyFromText(armored)
-  if (!info || !contactKey) return null
-
-  const rows = await db.contacts.where('accountId').equals(accountId).toArray()
-  const cards = contactsWith(rows, header.addr)
-  const stored: string[] = []
-  for (const card of cards) {
-    for (const k of card.cryptoKeys) {
-      const text = keyKind(k) === 'pgp' ? keyText(k) : null
-      if (!text) continue
-      try {
-        for (const s of await openpgp.readKeys({ armoredKeys: text }))
-          stored.push(s.getFingerprint())
-      } catch {
-        // A damaged key on the card is no key to compare against.
-      }
-    }
-  }
-  if (stored.includes(info.fingerprint)) return null
-  const who = { name: sender.name, email: header.addr }
-  if (stored.length) return { kind: 'differs', sender: who, info }
-  return { kind: 'add', sender: who, info, key: contactKey, contactId: cards[0]?.id ?? null }
-}
-
-/** Save the offered key: onto the sender's card, or onto a new one for them. */
-export async function saveAutocryptKey(
-  accountId: string,
-  offer: Extract<AutocryptOffer, { kind: 'add' }>,
-): Promise<void> {
-  if (offer.contactId) {
-    const row = await db.contacts.get([accountId, offer.contactId])
-    if (!row) throw new Error('contact gone')
-    const contact = storedContact(openEnvelope(row.payload))
-    await updateContact(accountId, { ...contact, cryptoKeys: [...contact.cryptoKeys, offer.key] })
-    return
-  }
-  const books = (await db.addressBooks.where('accountId').equals(accountId).toArray()).map((r) =>
-    openEnvelope(r.payload),
-  )
-  const book = books.find((b) => b.isDefault) ?? books[0]
-  if (!book) throw new Error('no address book')
-  const { id: _id, ...blank } = emptyContact(book.id)
-  await createContact(accountId, {
-    ...blank,
-    fullName: offer.sender.name?.trim() ?? '',
-    emails: [{ value: offer.sender.email, label: null }],
-    cryptoKeys: [offer.key],
-  })
+  return offerKey(accountId, key, { name: sender.name, email: header.addr })
 }

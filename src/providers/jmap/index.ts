@@ -19,6 +19,7 @@ import { createJmapFiles } from './files'
 import { createJmapSieve } from './sieve'
 import { createJmapMail } from './mail'
 import { createJmapQuota } from './quota'
+import { createJmapServerEncryption } from './serverEncryption'
 import { createJmapWebPush } from './webPush'
 import { Cap, type JmapSession } from './client/types/core'
 
@@ -71,6 +72,9 @@ async function buildConnection(
       ? createJmapSieve(transport, remoteAccountId, resolved.uploadUrl, resolved.downloadUrl)
       : null,
     quota: capabilities.quota ? createJmapQuota(transport, remoteAccountId) : null,
+    serverEncryption: capabilities.serverEncryption
+      ? createJmapServerEncryption(transport, remoteAccountId)
+      : null,
     push: {
       eventSourceUrl: resolved.eventSourceUrl,
       // Through the account's own fetch rather than a fixed header, so a token

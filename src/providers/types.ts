@@ -301,6 +301,25 @@ export interface QuotaProvider {
   storage(): Promise<StorageQuota | null>
 }
 
+/** What the server encrypts incoming mail with before it stores it, if anything. */
+export type ServerEncryptionStatus =
+  | { enabled: false }
+  /** `publicKey` is the armored key in use; null when the server would not hand it out. */
+  | { enabled: true; publicKey: string | null }
+
+/**
+ * The server encrypting every incoming message to the account's public key
+ * before storing it (Stalwart's "encryption at rest", issue #103). Throws
+ * when the server refuses.
+ */
+export interface ServerEncryptionProvider {
+  status(): Promise<ServerEncryptionStatus>
+  /** Upload `publicKey` for these addresses and encrypt with it from now on, replacing any earlier key. */
+  enable(publicKey: string, emailAddresses: string[]): Promise<void>
+  /** Stop encrypting new mail. What is already encrypted stays so. */
+  disable(): Promise<void>
+}
+
 export interface PushSubscriptionRow {
   id: string
   deviceClientId: string
@@ -345,6 +364,7 @@ export interface ProviderConnection {
   files: FilesProvider | null
   sieve: SieveProvider | null
   quota: QuotaProvider | null
+  serverEncryption: ServerEncryptionProvider | null
   push: PushInfo | null
   webPush: WebPushProvider | null
 }

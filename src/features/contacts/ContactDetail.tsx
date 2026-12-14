@@ -11,6 +11,7 @@ import {
   type ContactKey,
 } from '../../domain/contactKey'
 import { ArmoredKeyFacts } from '../pgp/KeyFacts'
+import { WkdLookup } from '../pgp/WkdLookup'
 import { ContactEditor } from './ContactEditor'
 import { useContact } from './hooks'
 import { birthdayLabel } from './birthday'
@@ -374,6 +375,17 @@ export function ContactDetail({ contactId }: { contactId: string }) {
           </div>
         )}
         <KeyList contact={{ cryptoKeys: contact.cryptoKeys, name }} />
+        {!contact.cryptoKeys.some((k) => keyKind(k) === 'pgp') &&
+          contact.emails.some((e) => e.value.trim()) && (
+            <WkdLookup
+              key={contact.id}
+              accountId={account.id}
+              contactId={contact.id}
+              addresses={contact.emails
+                .filter((e) => e.value.trim())
+                .map((e) => ({ name, email: e.value.trim() }))}
+            />
+          )}
         {contact.note && (
           <div>
             <div className="text-xs font-medium text-ink-muted">{t('contacts.note')}</div>

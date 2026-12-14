@@ -140,13 +140,63 @@ export async function importOwnKey(
     }
     sealed = key
   }
-  const own: OwnKey = { ...(await describe(sealed)), armored: sealed.armor() }
+  await store(accountId, open, { ...(await describe(sealed)), armored: sealed.armor() })
+  return 'ok'
+}
+
+async function store(accountId: string, open: PrivateKey, own: OwnKey) {
   await db.pgpKeys.put({ accountId, fingerprint: own.fingerprint, payload: sealPlain(own) })
   // Just typed the passphrase: asking for it again on the first encrypted
   // message would be the second time in a minute.
   remember(accountId, open)
   changed()
-  return 'ok'
+}
+
+/**
+ * Make a new key pair for `email` and store it, sealed by `passphrase` from
+ * the first moment, like an imported one.
+ *
+ * Curve25519 in a v4 key: what GnuPG, Thunderbird and every other OpenPGP
+ * client of the last years read. No expiry, since mel has no way yet to
+ * extend one, and an expired only key would lock the user out of writing.
+ *
+ * The result is marked as never exported: until the user saves it, this
+ * browser profile holds the only copy (see `needsBackup`).
+ */
+export async function generateOwnKey(
+  accountId: string,
+  user: { name: string; email: string },
+  passphrase: string,
+): Promise<OwnKey> {
+  if (!passphrase) throw new Error('A generated key needs a passphrase')
+  const openpgp = await loadOpenpgp()
+  const name = user.name.trim()
+  const email = user.email.trim()
+  const { privateKey, revocationCertificate } = await openpgp.generateKey({
+    type: 'ecc',
+    curve: 'curve25519Legacy',
+    userIDs: [name ? { name, email } : { email }],
+    passphrase,
+    format: 'object',
+  })
+  const open = await openpgp.decryptKey({ privateKey, passphrase })
+  const own: OwnKey = {
+    ...(await describe(privateKey)),
+    armored: privateKey.armor(),
+    revocation: revocationCertificate,
+    exported: false,
+  }
+  await store(accountId, open, own)
+  return own
+}
+
+/** Record that the secret key was handed out, so the backup reminder stops. */
+export async function markExported(accountId: string, fingerprint: string): Promise<void> {
+  const row = await db.pgpKeys.get([accountId, fingerprint])
+  if (!row) return
+  const own: OwnKey = openEnvelope(row.payload)
+  if (own.exported !== false) return
+  await db.pgpKeys.put({ ...row, payload: sealPlain({ ...own, exported: true }) })
 }
 
 export async function ownKeys(accountId: string): Promise<OwnKey[]> {

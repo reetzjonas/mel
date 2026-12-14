@@ -188,6 +188,7 @@ export function capabilitiesFor(
     vacation: has(Cap.vacation),
     files: has(Cap.filenode),
     quota: has(Cap.quota),
+    serverEncryption: has(Cap.stalwart),
     push: session.eventSourceUrl ? 'sse' : 'poll',
     webPush: Cap.webpushVapid in session.capabilities,
   }

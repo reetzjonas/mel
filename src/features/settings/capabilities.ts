@@ -82,6 +82,12 @@ export function capabilityRows(caps: AccountCapabilities): CapabilityRow[] {
       gate: caps.quota ? undefined : 'caps.gate.quota',
     },
     {
+      id: 'serverEncryption',
+      label: 'caps.serverEncryption',
+      state: caps.serverEncryption ? 'yes' : 'no',
+      gate: caps.serverEncryption ? undefined : 'caps.gate.serverEncryption',
+    },
+    {
       id: 'push',
       label: 'caps.push',
       state: 'info',

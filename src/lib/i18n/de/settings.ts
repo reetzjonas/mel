@@ -57,6 +57,7 @@ export const settings: Record<keyof typeof english, string> = {
   'caps.sieve': 'Sieve-Filter',
   'caps.files': 'Dateispeicher',
   'caps.quota': 'Speicherbelegung',
+  'caps.serverEncryption': 'Eingehende Mails auf dem Server verschlüsseln',
   'caps.push': 'Live-Updates',
   'caps.push.sse': 'Push (Event-Source)',
   'caps.push.poll': 'Abruf alle 30 s',
@@ -70,6 +71,8 @@ export const settings: Record<keyof typeof english, string> = {
   'caps.gate.sieve': 'Der Abschnitt Filterregeln in den Mail-Einstellungen ist ausgeblendet.',
   'caps.gate.files': 'Der Dateien-Tab ist ausgeblendet.',
   'caps.gate.quota': 'Es wird keine Speicheranzeige eingeblendet.',
+  'caps.gate.serverEncryption':
+    'Unter Einstellungen → Sicherheit fehlt der Abschnitt zur Verschlüsselung auf dem Server.',
   'caps.gate.webPush': 'Benachrichtigungen kommen nur, solange mel geöffnet ist.',
   'caps.unsupported.mail': 'Dieser Server bietet keine Mail an.',
   'caps.unsupported.submission': 'Dieser Server kann keine Mail versenden.',

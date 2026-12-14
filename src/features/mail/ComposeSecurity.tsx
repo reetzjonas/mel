@@ -5,13 +5,20 @@ import { keysVersion, onKeysChanged, unlockedKeys, unlockOwnKeys } from '../../s
 import type { SecureOptions } from '../../services/pgpWrite'
 import { Icon, type IconName } from '../../ui/Icon'
 import { Tooltip } from '../../ui/Tooltip'
+import { WkdLookup } from '../pgp/WkdLookup'
 
 /**
  * The recipients an encrypted message could not reach, looked up as the
  * fields change — so "cannot encrypt to Carol" is said while typing, not
  * discovered at Send.
  */
-function useMissingKeys(accountId: string, encrypt: boolean, recipients: EmailAddress[]): string[] {
+function useMissingKeys(
+  accountId: string,
+  encrypt: boolean,
+  recipients: EmailAddress[],
+  /** Moves when a key was saved from here, so the list is looked up again. */
+  saved: number,
+): string[] {
   const key = recipients.map((r) => r.email.toLowerCase()).join(',')
   const [result, setResult] = useState<{ key: string; missing: string[] } | null>(null)
   useEffect(() => {
@@ -26,7 +33,7 @@ function useMissingKeys(accountId: string, encrypt: boolean, recipients: EmailAd
       alive = false
       clearTimeout(timer)
     }
-  }, [accountId, encrypt, key])
+  }, [accountId, encrypt, key, saved])
   return encrypt && result?.key === key ? result.missing : []
 }
 
@@ -106,7 +113,8 @@ export function SecurityNotices({
   recipients: EmailAddress[]
 }) {
   useSyncExternalStore(onKeysChanged, keysVersion)
-  const missing = useMissingKeys(accountId, value.encrypt, recipients)
+  const [saved, setSaved] = useState(0)
+  const missing = useMissingKeys(accountId, value.encrypt, recipients, saved)
   const locked = value.sign && unlockedKeys(accountId).length === 0
   const [pass, setPass] = useState('')
   const [wrong, setWrong] = useState(false)
@@ -115,7 +123,20 @@ export function SecurityNotices({
   return (
     <div role="status" className="space-y-1 border-t border-line px-4 py-2 text-xs text-ink-muted">
       {missing.length > 0 && (
-        <p className="text-danger">{tf('compose.noKeyFor', { recipients: missing.join(', ') })}</p>
+        <div className="space-y-1">
+          <p className="text-danger">
+            {tf('compose.noKeyFor', { recipients: missing.join(', ') })}
+          </p>
+          <WkdLookup
+            key={missing.join(',')}
+            accountId={accountId}
+            addresses={missing.map(
+              (email) =>
+                recipients.find((r) => r.email.toLowerCase() === email) ?? { name: null, email },
+            )}
+            onSaved={() => setSaved((n) => n + 1)}
+          />
+        </div>
       )}
       {locked && (
         <form
