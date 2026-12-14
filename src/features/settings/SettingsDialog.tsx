@@ -15,20 +15,18 @@ import { PgpKeySetting } from './PgpKeySetting'
 import { ThemeEditor } from './ThemeEditor'
 import { ServerCapabilities } from './ServerCapabilities'
 import { anchorId, settingsTabs, type SettingsAnchor, type SettingsTab } from './tabs'
-import {
-  AccountSetting,
-  ConversationSetting,
-  EncryptionSetting,
-  ImageSetting,
-  LanguageSetting,
-  PanelWidthSetting,
-  NotificationSetting,
-  Section,
-  SyncSetting,
-  ThemeSetting,
-  VacationSetting,
-  WebPushSetting,
-} from './sections'
+import { AccountSetting } from './sections/AccountSetting'
+import { ConversationSetting } from './sections/ConversationSetting'
+import { EncryptionSetting } from './sections/EncryptionSetting'
+import { ImageSetting } from './sections/ImageSetting'
+import { LanguageSetting } from './sections/LanguageSetting'
+import { PanelWidthSetting } from './sections/PanelWidthSetting'
+import { NotificationSetting } from './sections/NotificationSetting'
+import { Section } from './sections/Section'
+import { SyncSetting } from './sections/SyncSetting'
+import { ThemeSetting } from './sections/ThemeSetting'
+import { VacationSetting } from './sections/VacationSetting'
+import { WebPushSetting } from './sections/WebPushSetting'
 import { SieveSetting } from './SieveSetting'
 import { StorageSetting } from './StorageQuota'
 
