@@ -308,6 +308,29 @@ async function resetAccount(user: string, pass: string) {
       )
       removed.push(`${cards.list.length} contact(s)`)
     }
+    // Books a spec created and did not get to delete, failing half-way.
+    const books = (
+      await jmap(
+        auth,
+        [CORE, CONTACTS],
+        [['AddressBook/get', { accountId: conAcc, ids: null }, 'c0']],
+      )
+    ).methodResponses[0]![1] as { list: Array<{ id: string; isDefault?: boolean }> }
+    const extra = books.list.filter((b) => !b.isDefault).map((b) => b.id)
+    if (extra.length) {
+      await jmap(
+        auth,
+        [CORE, CONTACTS],
+        [
+          [
+            'AddressBook/set',
+            { accountId: conAcc, destroy: extra, onDestroyRemoveContents: true },
+            'c0',
+          ],
+        ],
+      )
+      removed.push(`${extra.length} address book(s)`)
+    }
   }
 
   if (fileAcc) {

@@ -11,12 +11,65 @@ async function login(page: Page) {
   })
 }
 
+const AUTH =
+  'Basic ' + Buffer.from('alice@localhost:korrekt-pferd-batterie-alice').toString('base64')
+
+/** One ContactCard call against the server itself, bypassing mel. */
+async function contactsOnServer(filter: Record<string, string> = {}) {
+  const session = await (
+    await fetch('http://localhost:8080/.well-known/jmap', { headers: { Authorization: AUTH } })
+  ).json()
+  const accountId = Object.keys(session.accounts)[0]!
+  const response = await fetch(session.apiUrl as string, {
+    method: 'POST',
+    headers: { Authorization: AUTH, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:contacts'],
+      methodCalls: [
+        ['ContactCard/query', { accountId, filter }, 'q'],
+        [
+          'ContactCard/get',
+          {
+            accountId,
+            '#ids': { resultOf: 'q', name: 'ContactCard/query', path: '/ids' },
+            properties: ['name'],
+          },
+          'g',
+        ],
+      ],
+    }),
+  })
+  const [, [, got]] = (await response.json()).methodResponses
+  return (
+    got.list as Array<{ name?: { full?: string; components?: Array<{ value: string }> } }>
+  ).map((c) => c.name?.full || (c.name?.components ?? []).map((part) => part.value).join(' '))
+}
+
+/*
+ * A delete only queues a `contact.destroy`, and the test ending right after
+ * closes the context with its IndexedDB and the queued action — so the card
+ * stayed on the server whenever the flush lost that race, and cards piled up
+ * over a run until the virtualized list stopped rendering late rows (#151).
+ * Watching the outbox is no better: the action is queued a moment after the
+ * click, so a first look can find it empty. The server is what has to agree.
+ */
+async function expectGoneFromServer(names: string[]) {
+  await expect
+    .poll(async () => (await contactsOnServer()).filter((n) => names.includes(n)), {
+      timeout: 20_000,
+      message: `${names.join(', ')} deleted on the server`,
+    })
+    .toEqual([])
+}
+
 async function deleteOpenContact(page: Page) {
+  const name = (await page.getByRole('heading', { level: 1 }).textContent()) ?? ''
   await page.getByRole('button', { name: 'Delete contact' }).click()
   await page
     .getByRole('dialog', { name: 'Delete contact' })
     .getByRole('button', { name: 'Delete contact' })
     .click()
+  await expectGoneFromServer([name])
 }
 
 test('create a contact, see details, use it in compose autocomplete', async ({ page }) => {
@@ -75,6 +128,7 @@ test('create a contact, see details, use it in compose autocomplete', async ({ p
     .getByRole('button', { name: 'Delete contact' })
     .click()
   await expect(page.getByRole('heading', { name: `Erika ${surname}` })).toHaveCount(0)
+  await expectGoneFromServer([`Erika ${surname}`])
 })
 
 test('contact "send email" opens compose prefilled', async ({ page }) => {
@@ -384,6 +438,7 @@ test('select several contacts and delete them together', async ({ page }) => {
     .click()
   await expect(page.getByRole('link', { name: `Erika ${nameA}` })).toHaveCount(0)
   await expect(page.getByRole('link', { name: `Erika ${nameB}` })).toHaveCount(0)
+  await expectGoneFromServer([`Erika ${nameA}`, `Erika ${nameB}`])
 })
 
 test('the list panel can be resized, and the width survives a reload', async ({ page }) => {
@@ -413,30 +468,6 @@ test('the list panel can be resized, and the width survives a reload', async ({ 
   await handle.dblclick()
 })
 
-/*
- * What the server holds, asked directly: the merge waits out its undo window
- * in the outbox, so neither the list on screen nor a reload (which reads the
- * same IndexedDB) can say whether it has reached the server.
- */
-async function serverCardCount(email: string): Promise<number> {
-  const auth =
-    'Basic ' + Buffer.from('alice@localhost:korrekt-pferd-batterie-alice').toString('base64')
-  const session = await (
-    await fetch('http://localhost:8080/.well-known/jmap', { headers: { Authorization: auth } })
-  ).json()
-  const accountId = Object.keys(session.accounts)[0]!
-  const response = await fetch(session.apiUrl as string, {
-    method: 'POST',
-    headers: { Authorization: auth, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:contacts'],
-      methodCalls: [['ContactCard/query', { accountId, filter: { email } }, 'q']],
-    }),
-  })
-  const [[, result]] = (await response.json()).methodResponses
-  return (result.ids as string[]).length
-}
-
 async function createContact(page: Page, given: string, surname: string, email: string) {
   await page.getByRole('button', { name: 'New contact' }).click()
   await page.getByLabel('First name').fill(given)
@@ -457,6 +488,7 @@ async function deleteSelected(page: Page, names: string[]) {
     .getByRole('button', { name: 'Delete contact' })
     .click()
   for (const name of names) await expect(page.getByRole('link', { name })).toHaveCount(0)
+  await expectGoneFromServer(names)
 }
 
 async function deleteContactsNamed(page: Page, names: string[]) {
@@ -694,7 +726,10 @@ test('duplicates are found, merged into one card, and the merge can be undone', 
   await expect(page.getByRole('article').getByText('Duplikat GmbH')).toBeVisible()
   // Once the undo window has passed, the server holds one card for the address.
   await expect
-    .poll(() => serverCardCount(email), { timeout: 30_000, message: `cards for ${email}` })
+    .poll(() => contactsOnServer({ email }).then((names) => names.length), {
+      timeout: 30_000,
+      message: `cards for ${email}`,
+    })
     .toBe(1)
   await deleteContactsNamed(page, [`Erika ${surname}`])
 })
