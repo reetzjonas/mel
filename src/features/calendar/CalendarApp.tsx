@@ -39,7 +39,8 @@ import {
 import { CALENDAR_SWATCHES, colorFor } from './calendarColors'
 import { agendaFmt, timeFmt, VIEWER_ZONE } from './calendarFormat'
 import { CalendarDialog } from './CalendarDialog'
-import { CalendarSidebar, CalendarSidebarSheet } from './CalendarSidebar'
+import { SidebarSheet } from '../../ui/SidebarSheet'
+import { CalendarSidebar } from './CalendarSidebar'
 import { EventDialog } from './EventDialog'
 import { useCalendars, useEventNotifications, useEvents, useSelfIdentity } from './hooks'
 import { MonthGrid } from './MonthGrid'
@@ -349,9 +350,13 @@ export function CalendarApp() {
       </aside>
 
       {showSidebar && (
-        <CalendarSidebarSheet onClose={() => setShowSidebar(false)}>
+        <SidebarSheet
+          title={t('cal.calendars')}
+          closeLabel={t('cal.calendars.close')}
+          onClose={() => setShowSidebar(false)}
+        >
           {sidebarContents()}
-        </CalendarSidebarSheet>
+        </SidebarSheet>
       )}
 
       <ResizeHandle

@@ -31,6 +31,7 @@ beforeAll(async () => {
 function card(email: string, key: openpgp.PrivateKey) {
   const c: Contact = {
     id: `c-${email}`,
+    uid: '',
     addressBookIds: { ab1: true },
     kind: 'individual',
     fullName: email,
@@ -45,6 +46,7 @@ function card(email: string, key: openpgp.PrivateKey) {
     urls: [],
     onlineServices: [],
     keywords: [],
+    relatedTo: [],
     cryptoKeys: [
       {
         uri: `data:application/pgp-keys;base64,${btoa(key.toPublic().armor())}`,

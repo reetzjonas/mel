@@ -41,6 +41,7 @@ export interface JmapContactCard {
     JsContext & { service?: string | null; user?: string | null; uri?: string | null }
   > | null
   keywords?: Record<string, boolean> | null
+  relatedTo?: Record<string, { '@type'?: string; relation?: Record<string, boolean> | null }> | null
   cryptoKeys?: Record<
     string,
     { '@type'?: string; uri?: string | null; mediaType?: string | null }
@@ -136,6 +137,7 @@ export function toContact(card: JmapContactCard): Contact {
         : 'other'
   return {
     id: card.id,
+    uid: card.uid ?? '',
     addressBookIds,
     kind: card.kind == null ? 'individual' : kind,
     fullName: card.name?.full ?? '',
@@ -166,6 +168,10 @@ export function toContact(card: JmapContactCard): Contact {
     keywords: Object.entries(card.keywords ?? {})
       .filter(([, on]) => on)
       .map(([k]) => k),
+    relatedTo: Object.entries(card.relatedTo ?? {}).map(([key, r]) => ({
+      key,
+      relation: Object.keys(r.relation ?? {}).find((type) => r.relation?.[type]) ?? '',
+    })),
     cryptoKeys: mapValues(card.cryptoKeys, (k) =>
       k.uri ? { uri: k.uri, mediaType: k.mediaType ?? '' } : null,
     ),
@@ -212,6 +218,22 @@ function onlineServiceList(services: Contact['onlineServices']) {
   )
 }
 
+/*
+ * One type per relation: the editor offers one, and a card that said
+ * "friend and colleague" keeps the first. The key itself is never touched,
+ * since it is what links the entry to the other card.
+ */
+function relatedToMap(related: Contact['relatedTo']) {
+  const usable = related.filter((r) => r.key.trim())
+  if (!usable.length) return null
+  return Object.fromEntries(
+    usable.map((r) => [
+      r.key.trim(),
+      { '@type': 'Relation', relation: r.relation ? { [r.relation]: true } : {} },
+    ]),
+  )
+}
+
 function cryptoKeyList(keys: ContactKey[]) {
   const usable = keys.filter((k) => k.uri)
   if (!usable.length) return null
@@ -253,6 +275,12 @@ export function fromContact(c: Contact): Record<string, unknown> {
   return {
     '@type': 'Card',
     version: '1.0',
+    /*
+     * Stalwart assigns no uid of its own and refuses to change one once set —
+     * but takes the same value back unchanged, so an update can carry it.
+     * A card that has none is left without one (undefined drops the key).
+     */
+    uid: c.uid || undefined,
     kind: c.kind === 'other' ? undefined : c.kind,
     addressBookIds: c.addressBookIds,
     name: components.length
@@ -283,6 +311,14 @@ export function fromContact(c: Contact): Record<string, unknown> {
      */
     onlineServices: onlineServiceList(c.onlineServices),
     keywords: c.keywords.length ? Object.fromEntries(c.keywords.map((k) => [k, true])) : null,
+    relatedTo: relatedToMap(c.relatedTo),
+    // Only a group has members; on any other card the key is left alone.
+    members:
+      c.kind === 'group'
+        ? c.memberUids.length
+          ? Object.fromEntries(c.memberUids.map((uid) => [uid, true]))
+          : null
+        : undefined,
     /*
      * Writing this replaces the whole map, so a `pref` or a `label` another
      * client put on a key does not survive an edit here — the same trade the

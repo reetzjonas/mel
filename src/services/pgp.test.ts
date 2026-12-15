@@ -62,6 +62,7 @@ beforeAll(async () => {
 function contactRow(email: string, publicKey: string) {
   const c: Contact = {
     id: `c-${email}`,
+    uid: '',
     addressBookIds: { ab1: true },
     kind: 'individual',
     fullName: email,
@@ -76,6 +77,7 @@ function contactRow(email: string, publicKey: string) {
     urls: [],
     onlineServices: [],
     keywords: [],
+    relatedTo: [],
     cryptoKeys: [
       {
         uri: `data:application/pgp-keys;base64,${btoa(publicKey)}`,

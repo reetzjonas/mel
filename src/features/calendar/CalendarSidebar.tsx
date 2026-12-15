@@ -1,11 +1,8 @@
-import { memo, useRef } from 'react'
+import { memo } from 'react'
 import type { Calendar } from '../../domain/calendar'
 import { t } from '../../lib/i18n'
-import { DialogHeader } from '../../ui/DialogHeader'
 import { Icon } from '../../ui/Icon'
 import { SearchInput } from '../../ui/SearchInput'
-import { modalPanelClass, modalScrimClass } from '../../ui/styles'
-import { useModal } from '../../ui/useModal'
 import { BIRTHDAY_CALENDAR_ID, BIRTHDAY_COLOR } from './birthdays'
 import { FALLBACK_COLORS } from './calendarColors'
 
@@ -184,39 +181,5 @@ export function CalendarSidebar({
         />
       </div>
     </>
-  )
-}
-
-/** The sidebar as a bottom sheet, below `lg` where there is no room for it. */
-export function CalendarSidebarSheet({
-  children,
-  onClose,
-}: {
-  children: React.ReactNode
-  onClose: () => void
-}) {
-  const panelRef = useRef<HTMLDivElement>(null)
-  const closeRef = useRef<HTMLButtonElement>(null)
-  useModal({ panel: panelRef, initialFocus: closeRef, onClose })
-
-  return (
-    <div className={`${modalScrimClass} lg:hidden`}>
-      <div
-        ref={panelRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('cal.calendars')}
-        className={`${modalPanelClass} max-h-[85dvh] rounded-t-panel`}
-      >
-        <DialogHeader
-          title={t('cal.calendars')}
-          closeLabel={t('cal.calendars.close')}
-          closeRef={closeRef}
-          onClose={onClose}
-        />
-        <div className="min-h-0 overflow-y-auto px-3 pb-4">{children}</div>
-      </div>
-    </div>
   )
 }

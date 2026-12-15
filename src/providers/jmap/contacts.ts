@@ -1,5 +1,5 @@
 import type { AddressBook, Contact } from '../../domain/contact'
-import { type ContactsProvider, type SetFailure } from '../types'
+import { type AddressBookEdit, type ContactsProvider, type SetFailure } from '../types'
 import { Batch } from './client/request'
 import { toSetFailure } from './client/errors'
 import type { Transport } from './client/transport'
@@ -74,18 +74,43 @@ export function createJmapContacts(
       }
     },
 
-    async createContact(
-      contact: Contact,
-    ): Promise<{ id: string | null; failure: SetFailure | null }> {
+    async createContacts(
+      contacts: Contact[],
+    ): Promise<Array<{ id: string | null; failure: SetFailure | null }>> {
       const b = batch()
       const s = b.call<SetResponse<{ id: string }>>('ContactCard/set', {
         accountId,
-        create: { c0: fromContact(contact) },
+        create: Object.fromEntries(contacts.map((c, i) => [`c${i}`, fromContact(c)])),
       })
       await b.send()
-      const created = s.result.created?.['c0']
-      if (created) return { id: created.id, failure: null }
-      return { id: null, failure: toSetFailure(s.result.notCreated?.['c0']) }
+      return contacts.map((_, i) => {
+        const created = s.result.created?.[`c${i}`]
+        return created
+          ? { id: created.id, failure: null }
+          : { id: null, failure: toSetFailure(s.result.notCreated?.[`c${i}`]) }
+      })
+    },
+
+    async editAddressBook(edit: AddressBookEdit) {
+      const b = batch()
+      const s = b.call<SetResponse<{ id: string }>>('AddressBook/set', {
+        accountId,
+        // Subscribed, the way Calendar/set needs it to show in the account's own list.
+        create: edit.create ? { b0: { ...edit.create, isSubscribed: true } } : undefined,
+        update: edit.update ? { [edit.update.id]: { name: edit.update.name } } : undefined,
+        destroy: edit.destroy ? [edit.destroy] : undefined,
+        onDestroyRemoveContents: edit.destroy ? (edit.destroyWithContents ?? false) : undefined,
+      })
+      await b.send()
+      if (edit.create) {
+        const created = s.result.created?.['b0']
+        return created
+          ? { id: created.id, failure: null }
+          : { id: null, failure: toSetFailure(s.result.notCreated?.['b0']) }
+      }
+      const key = edit.update?.id ?? edit.destroy ?? ''
+      const err = s.result.notUpdated?.[key] ?? s.result.notDestroyed?.[key]
+      return { id: key, failure: err ? toSetFailure(err) : null }
     },
 
     async updateContact(contact: Contact): Promise<SetFailure | null> {

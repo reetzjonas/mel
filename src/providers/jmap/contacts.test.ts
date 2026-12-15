@@ -46,6 +46,7 @@ const card = (over: Partial<Contact> = {}): Contact =>
     urls: [],
     onlineServices: [],
     keywords: [],
+    relatedTo: [],
     cryptoKeys: [],
     photo: '',
     birthday: '',
@@ -157,7 +158,7 @@ describe('writing a contact', () => {
       'ContactCard/set': { created: { c0: { id: 'server-id' } } },
     })
 
-    await expect(provider.createContact(card())).resolves.toEqual({
+    await expect(provider.createContacts([card()]).then((r) => r[0]!)).resolves.toEqual({
       id: 'server-id',
       failure: null,
     })
@@ -171,7 +172,9 @@ describe('writing a contact', () => {
         notCreated: { c0: { type: 'invalidProperties', description: 'no name' } },
       },
     })
-    await expect(permanent.provider.createContact(card())).resolves.toMatchObject({
+    await expect(
+      permanent.provider.createContacts([card()]).then((r) => r[0]!),
+    ).resolves.toMatchObject({
       id: null,
       failure: { type: 'invalidProperties', description: 'no name', permanent: true },
     })
@@ -179,7 +182,9 @@ describe('writing a contact', () => {
     const transient = serverAnswering({
       'ContactCard/set': { notCreated: { c0: { type: 'serverFail' } } },
     })
-    await expect(transient.provider.createContact(card())).resolves.toMatchObject({
+    await expect(
+      transient.provider.createContacts([card()]).then((r) => r[0]!),
+    ).resolves.toMatchObject({
       failure: { permanent: false },
     })
   })
@@ -189,7 +194,7 @@ describe('writing a contact', () => {
     // card while telling the user it was saved.
     const { provider } = serverAnswering({ 'ContactCard/set': {} })
 
-    const r = await provider.createContact(card())
+    const r = await provider.createContacts([card()]).then((r) => r[0]!)
 
     expect(r.id).toBeNull()
     expect(r.failure).toMatchObject({ type: 'serverFail', permanent: false })
@@ -217,5 +222,69 @@ describe('writing a contact', () => {
   it('is null when the destroy went through', async () => {
     const { provider } = serverAnswering({ 'ContactCard/set': { destroyed: ['c1'] } })
     await expect(provider.destroyContacts(['c1'])).resolves.toBeNull()
+  })
+})
+
+describe('creating several cards at once', () => {
+  it('lines each result up with the card it belongs to', async () => {
+    // An import reports by card; a refusal pinned to the wrong one would name
+    // the wrong person as missing.
+    const { provider, sent } = serverAnswering({
+      'ContactCard/set': {
+        created: { c0: { id: 'id-0' }, c2: { id: 'id-2' } },
+        notCreated: { c1: { type: 'invalidProperties', description: 'bad' } },
+      },
+    })
+
+    const results = await provider.createContacts([card(), card(), card()])
+
+    expect(sent).toHaveLength(1)
+    expect(results.map((r) => r.id)).toEqual(['id-0', null, 'id-2'])
+    expect(results[1]!.failure).toMatchObject({ type: 'invalidProperties', permanent: true })
+  })
+})
+
+describe('managing address books', () => {
+  it('creates a book subscribed, and answers with its id', async () => {
+    const { provider, sent } = serverAnswering({
+      'AddressBook/set': { created: { b0: { id: 'book-1' } } },
+    })
+
+    await expect(provider.editAddressBook({ create: { name: 'Work' } })).resolves.toEqual({
+      id: 'book-1',
+      failure: null,
+    })
+    expect(sent[0]!.methodCalls[0]![1]).toMatchObject({
+      create: { b0: { name: 'Work', isSubscribed: true } },
+    })
+  })
+
+  it('asks for the contents to go along only when told to, and names a refusal', async () => {
+    const { provider, sent } = serverAnswering({
+      'AddressBook/set': [
+        { notDestroyed: { b: { type: 'addressBookHasContents' } } },
+        { destroyed: ['b'] },
+      ],
+    })
+
+    const refused = await provider.editAddressBook({ destroy: 'b' })
+    const done = await provider.editAddressBook({ destroy: 'b', destroyWithContents: true })
+
+    expect(refused.failure).toMatchObject({ type: 'addressBookHasContents' })
+    expect(done.failure).toBeNull()
+    expect(sent.map((r) => r.methodCalls[0]![1])).toMatchObject([
+      { destroy: ['b'], onDestroyRemoveContents: false },
+      { destroy: ['b'], onDestroyRemoveContents: true },
+    ])
+  })
+
+  it('renames under the book’s id', async () => {
+    const { provider, sent } = serverAnswering({ 'AddressBook/set': { updated: { b: null } } })
+
+    await expect(provider.editAddressBook({ update: { id: 'b', name: 'Home' } })).resolves.toEqual({
+      id: 'b',
+      failure: null,
+    })
+    expect(sent[0]!.methodCalls[0]![1]).toMatchObject({ update: { b: { name: 'Home' } } })
   })
 })

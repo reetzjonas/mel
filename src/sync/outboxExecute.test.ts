@@ -33,7 +33,7 @@ vi.mock('./connections', () => ({
         uploadBlob: () => answer('uploadBlob', { blobId: 'server-blob', size: 3 }),
       },
       contacts: {
-        createContact: () => answer('createContact', { id: 'server-id', failure: null }),
+        createContacts: () => answer('createContacts', [{ id: 'server-id', failure: null }]),
         updateContact: () => answer('updateContact', null),
         destroyContacts: () => answer('destroyContacts', null),
       },
@@ -89,13 +89,15 @@ describe('a queued contact creation', () => {
 
     await run({ kind: 'contact.create', contact: { id: 'local-1' }, tempId: 'local-1' })
 
-    expect(calls).toContain('createContact')
+    expect(calls).toContain('createContacts')
     expect(await db.contacts.get([ACC, 'local-1'])).toBeUndefined()
   })
 
   it('keeps the optimistic row when the server refused', async () => {
     // Deleting it would take the card away without ever having saved it.
-    answers = { createContact: { id: null, failure: { type: 'serverFail', permanent: false } } }
+    answers = {
+      createContacts: [{ id: null, failure: { type: 'serverFail', permanent: false } }],
+    }
     await db.contacts.put({
       accountId: ACC,
       id: 'local-2',

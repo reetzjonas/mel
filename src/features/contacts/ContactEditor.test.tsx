@@ -8,6 +8,7 @@ afterEach(cleanup)
 
 const contact = (over: Partial<Contact> = {}): Contact => ({
   id: 'c1',
+  uid: '',
   addressBookIds: { a: true },
   kind: 'individual',
   fullName: '',
@@ -22,6 +23,7 @@ const contact = (over: Partial<Contact> = {}): Contact => ({
   urls: [{ value: '', label: null }],
   onlineServices: [],
   keywords: [],
+  relatedTo: [],
   cryptoKeys: [],
   photo: '',
   birthday: '',

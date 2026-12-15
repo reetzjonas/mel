@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { displayName, storedContact, type Contact } from '../../domain/contact'
+import { displayName, storedContact, type AddressBook, type Contact } from '../../domain/contact'
 import { db } from '../../storage/db'
 import { openEnvelope } from '../../storage/envelope'
 
@@ -28,11 +28,18 @@ export function useContact(
   }, [accountId, contactId])
 }
 
-export function useDefaultAddressBookId(accountId: string | undefined): string | undefined {
+/** The account's address books, the default first and the rest by name. */
+export function useAddressBooks(accountId: string | undefined): AddressBook[] | undefined {
   return useLiveQuery(async () => {
-    if (!accountId) return undefined
+    if (!accountId) return []
     const rows = await db.addressBooks.where('accountId').equals(accountId).toArray()
-    const books = rows.map((r) => openEnvelope(r.payload))
-    return (books.find((b) => b.isDefault) ?? books[0])?.id
+    return rows
+      .map((r) => openEnvelope(r.payload))
+      .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name))
   }, [accountId])
+}
+
+export function useDefaultAddressBookId(accountId: string | undefined): string | undefined {
+  const books = useAddressBooks(accountId)
+  return (books?.find((b) => b.isDefault) ?? books?.[0])?.id
 }

@@ -32,6 +32,35 @@ export interface OnlineService {
   uri: string
 }
 
+/**
+ * Someone this card is related to, as JSContact `relatedTo` carries it.
+ *
+ * The key is whatever the card names the other person by: the `uid` of
+ * another card when there is one, otherwise a URI or a name as written —
+ * RFC 9553 allows all three, and cards from phones mostly hold a plain name.
+ */
+export interface Relation {
+  key: string
+  /** One RFC 9553 relation type (spouse, child, …), '' when the card names none. */
+  relation: string
+}
+
+/** The relation types offered in the editor, in the order they are offered. */
+export const RELATION_TYPES = [
+  'spouse',
+  'child',
+  'parent',
+  'sibling',
+  'kin',
+  'friend',
+  'colleague',
+  'co-worker',
+  'agent',
+  'emergency',
+  'neighbor',
+  'contact',
+] as const
+
 export interface PostalAddress {
   /** Free-form full address (JSContact address "full" or joined components). */
   full: string
@@ -40,6 +69,13 @@ export interface PostalAddress {
 
 export interface Contact {
   id: string
+  /**
+   * The card's own identifier, which groups and `relatedTo` point at — the
+   * server id is per account and per server, the uid travels with the card.
+   * '' for a card written without one: Stalwart neither assigns one nor lets
+   * one be added later, so such a card cannot be a group member.
+   */
+  uid: string
   addressBookIds: Record<string, true>
   kind: 'individual' | 'group' | 'org' | 'other'
   fullName: string
@@ -55,6 +91,7 @@ export interface Contact {
   onlineServices: OnlineService[]
   /** Free-form tags the card carries, for grouping and filtering. */
   keywords: string[]
+  relatedTo: Relation[]
   /**
    * Public keys for writing to this person encrypted — PGP or S/MIME.
    *
@@ -94,6 +131,7 @@ export interface Contact {
 export function storedContact(stored: Contact): Contact {
   return {
     ...stored,
+    uid: stored.uid ?? '',
     kind: stored.kind ?? 'individual',
     fullName: stored.fullName ?? '',
     given: stored.given ?? '',
@@ -107,6 +145,7 @@ export function storedContact(stored: Contact): Contact {
     urls: stored.urls ?? [],
     onlineServices: stored.onlineServices ?? [],
     keywords: stored.keywords ?? [],
+    relatedTo: stored.relatedTo ?? [],
     cryptoKeys: stored.cryptoKeys ?? [],
     photo: stored.photo ?? '',
     birthday: stored.birthday ?? '',
@@ -143,6 +182,7 @@ export function contactSortKey(c: Contact): string {
 export function emptyContact(addressBookId: string): Contact {
   return {
     id: '',
+    uid: '',
     addressBookIds: { [addressBookId]: true },
     kind: 'individual',
     fullName: '',
@@ -157,12 +197,29 @@ export function emptyContact(addressBookId: string): Contact {
     urls: [],
     onlineServices: [],
     keywords: [],
+    relatedTo: [],
     cryptoKeys: [],
     photo: '',
     birthday: '',
     note: '',
     memberUids: [],
   }
+}
+
+/** A fresh card uid, in the form RFC 9553 recommends. */
+export function newContactUid(): string {
+  return `urn:uuid:${crypto.randomUUID()}`
+}
+
+/** An empty group card: a name and, so far, nobody in it. */
+export function emptyGroup(addressBookId: string, name: string): Contact {
+  return { ...emptyContact(addressBookId), kind: 'group', fullName: name, emails: [] }
+}
+
+/** The cards a group names, in the order given; uids nobody here carries are skipped. */
+export function groupMembers(group: Contact, contacts: readonly Contact[]): Contact[] {
+  const byUid = new Map(contacts.filter((c) => c.uid).map((c) => [c.uid, c]))
+  return group.memberUids.flatMap((uid) => byUid.get(uid) ?? [])
 }
 
 /** The day and month of a birthday, or null when it is not a date we can read. */
