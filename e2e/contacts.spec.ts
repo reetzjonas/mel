@@ -538,6 +538,8 @@ test('groups: create one, add contacts to it, write to all of them, remove one',
   await create.getByRole('button', { name: 'Save' }).click()
   await expect(sidebar.getByRole('button', { name: group, exact: true })).toBeVisible()
 
+  // The list is virtualized; narrowing it keeps both rows rendered.
+  await page.getByPlaceholder('Search contacts').fill(String(tag))
   await page.getByRole('checkbox', { name: `Select Erika ${a}` }).click()
   await page.getByRole('checkbox', { name: `Select Erika ${b}` }).click()
   await page.getByTestId('selection-toolbar').getByRole('button', { name: 'Add to group' }).click()
@@ -625,6 +627,7 @@ test('a vCard file comes in, names what it skipped, and goes back out', async ({
   await expect(dialog.getByText('Contacts imported: 2')).toBeVisible({ timeout: 10_000 })
   await dialog.getByRole('button', { name: 'Close' }).last().click()
 
+  await page.getByPlaceholder('Search contacts').fill(String(tag))
   await page.getByRole('link', { name: `Carla Importa${tag}` }).click()
   await expect(page.getByRole('article').getByText(`carla.${tag}@example.org`)).toBeVisible()
   await expect(page.getByRole('article').getByText('imported')).toBeVisible()
@@ -662,6 +665,9 @@ test('duplicates are found, merged into one card, and the merge can be undone', 
   await page.getByLabel('Company').fill('Duplikat GmbH')
   await page.locator('input[type="email"]').first().fill(email.toUpperCase())
   await page.getByRole('button', { name: 'Save' }).click()
+  // Only these two in the list: it is virtualized, so with the shared account's
+  // other cards a row sorting late is not rendered and cannot be counted.
+  await page.getByPlaceholder('Search contacts').fill(surname)
   await expect(page.getByRole('link', { name: `Erika ${surname}` })).toHaveCount(2)
 
   const findAndMerge = async () => {
