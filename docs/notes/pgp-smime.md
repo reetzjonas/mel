@@ -318,6 +318,10 @@ before it stores it. Checked against 0.16.21, as alice, with no admin rights:
   `x:AccountSettings` singleton: `{"@type": "Aes256", publicKey, encryptOnAppend,
 allowSpamTraining}`, or `{"@type": "Disabled"}`. `Aes256Gcm` and
   `ChaCha20Poly1305` are S/MIME only. The schema is at `GET /api/schema`.
+- Stalwart 1.2.4 derives `emailAddresses` from the key and rejects attempts to
+  write it (`invalidPatch`). It also uses `Enabled` instead of `Aes256`.
+  The adapter keeps the 0.16 request and switches to the 1.2.4 form when the
+  server specifically rejects that property, not when it rejects the key.
 - Creating the key and pointing the settings at it work in one request with
   the creation reference `"#k"`.
 - A key still referenced by the settings cannot be destroyed

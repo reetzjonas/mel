@@ -4,7 +4,7 @@ import { JmapError, type Transport } from './client/transport'
 import { Cap, type GetResponse, type SetError, type SetResponse } from './client/types/core'
 
 /*
- * Stalwart's encryption at rest, through its JMAP management objects (0.16):
+ * Stalwart's encryption at rest, through its JMAP management objects:
  * an `x:PublicKey` the account may create itself, and the
  * `encryptionAtRest` field of the `x:AccountSettings` singleton pointing at
  * it. Checked against the server: incoming mail is then stored as PGP/MIME
@@ -50,6 +50,54 @@ export function createJmapServerEncryption(
   const keyInUse = (s: AccountSettings['encryptionAtRest']) =>
     s && s['@type'] !== 'Disabled' ? (s.publicKey ?? null) : null
 
+  async function enableWith(
+    publicKey: string,
+    previous: string | null,
+    legacyAddresses?: Record<string, boolean>,
+  ): Promise<'enabled' | 'server-set-addresses'> {
+    const b = new Batch(transport, USING)
+    const create = b.call<SetResponse<{ id: string }>>('x:PublicKey/set', {
+      accountId,
+      create: {
+        k: {
+          key: publicKey,
+          description: 'mel',
+          ...(legacyAddresses && { emailAddresses: legacyAddresses }),
+        },
+      },
+    })
+    const update = b.call<SetResponse<unknown>>('x:AccountSettings/set', {
+      accountId,
+      update: {
+        singleton: {
+          encryptionAtRest: {
+            '@type': legacyAddresses ? 'Aes256' : 'Enabled',
+            publicKey: '#k',
+            // Sent copies and drafts imported by mel should stay readable.
+            encryptOnAppend: false,
+            allowSpamTraining: false,
+          },
+        },
+      },
+    })
+    // The server refuses to destroy the old key while it is still linked.
+    // Failure to tidy it up after a successful update is not an enable error.
+    if (previous) b.call('x:PublicKey/set', { accountId, destroy: [previous] })
+    await b.send()
+    const failure = create.result.notCreated?.['k']
+    if (
+      legacyAddresses &&
+      failure?.type === 'invalidPatch' &&
+      failure.properties?.length === 1 &&
+      failure.properties[0] === 'emailAddresses'
+    ) {
+      return 'server-set-addresses'
+    }
+    check(create.result, 'x:PublicKey/set')
+    check(update.result, 'x:AccountSettings/set')
+    return 'enabled'
+  }
+
   return {
     async status(): Promise<ServerEncryptionStatus> {
       const current = await settings()
@@ -67,40 +115,15 @@ export function createJmapServerEncryption(
     },
 
     async enable(publicKey, emailAddresses) {
-      const previous = keyInUse(await settings())
-      const b = new Batch(transport, USING)
-      const create = b.call<SetResponse<{ id: string }>>('x:PublicKey/set', {
-        accountId,
-        create: {
-          k: {
-            key: publicKey,
-            description: 'mel',
-            emailAddresses: Object.fromEntries(emailAddresses.map((e) => [e, true])),
-          },
-        },
-      })
-      // AES-256 is the OpenPGP choice; the two AEAD variants are S/MIME only.
-      // Not on append: mel imports its own Sent copies and drafts, and those
-      // would come back encrypted.
-      const update = b.call<SetResponse<unknown>>('x:AccountSettings/set', {
-        accountId,
-        update: {
-          singleton: {
-            encryptionAtRest: {
-              '@type': 'Aes256',
-              publicKey: '#k',
-              encryptOnAppend: false,
-              allowSpamTraining: false,
-            },
-          },
-        },
-      })
-      // The old key is only tidied away, so its result goes unchecked:
-      // failing to remove it is no reason to report that turning it on failed.
-      if (previous) b.call('x:PublicKey/set', { accountId, destroy: [previous] })
-      await b.send()
-      check(create.result, 'x:PublicKey/set')
-      check(update.result, 'x:AccountSettings/set')
+      const current = await settings()
+      const previous = keyInUse(current)
+      const addresses = Object.fromEntries(emailAddresses.map((e) => [e, true]))
+      // 0.16 took the addresses from the client. 1.2.4 derives them from the
+      // key and rejects the whole create; it also renamed Aes256 to Enabled.
+      const legacyAddresses = current?.['@type'] === 'Enabled' ? undefined : addresses
+      if ((await enableWith(publicKey, previous, legacyAddresses)) === 'server-set-addresses') {
+        await enableWith(publicKey, previous)
+      }
     },
 
     async disable() {

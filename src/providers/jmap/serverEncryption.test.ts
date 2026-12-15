@@ -82,6 +82,42 @@ describe('server-side encryption at rest', () => {
     await expect(provider.enable('junk', [])).rejects.toThrow(/invalidProperties/)
   })
 
+  it('enables encryption when Stalwart derives key addresses and requires Enabled', async () => {
+    let active = false
+    const { provider } = server((name, args) => {
+      switch (name) {
+        case 'x:AccountSettings/get':
+          return settings(
+            active ? { '@type': 'Enabled', publicKey: 'key' } : { '@type': 'Disabled' },
+          )
+        case 'x:PublicKey/get':
+          return { list: [{ id: 'key', key: 'ARMOR' }], notFound: [] }
+        case 'x:PublicKey/set': {
+          const create = args['create'] as { k: Record<string, unknown> }
+          return 'emailAddresses' in create.k
+            ? { notCreated: { k: { type: 'invalidPatch', properties: ['emailAddresses'] } } }
+            : { created: { k: { id: 'key' } } }
+        }
+        case 'x:AccountSettings/set': {
+          const update = args['update'] as {
+            singleton: { encryptionAtRest: Record<string, unknown> }
+          }
+          const config = update.singleton.encryptionAtRest
+          if (config['@type'] !== 'Enabled' || config['publicKey'] !== '#k') {
+            return { notUpdated: { singleton: { type: 'invalidPatch' } } }
+          }
+          active = true
+          return { updated: { singleton: null } }
+        }
+        default:
+          throw new Error(`Unexpected method: ${name}`)
+      }
+    })
+
+    await provider.enable('ARMOR', ['a@example.org'])
+    expect(await provider.status()).toEqual({ enabled: true, publicKey: 'ARMOR' })
+  })
+
   it('unlinks the key before destroying it when turned off', async () => {
     const { provider, calls } = server((name) =>
       name === 'x:AccountSettings/get'
