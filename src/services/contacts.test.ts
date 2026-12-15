@@ -15,6 +15,7 @@ function contactRow(overrides: Partial<Contact>): {
 } {
   const c: Contact = {
     id: overrides.id ?? 'c1',
+    uid: '',
     addressBookIds: { ab1: true },
     kind: 'individual',
     fullName: '',
@@ -29,6 +30,7 @@ function contactRow(overrides: Partial<Contact>): {
     urls: [],
     onlineServices: [],
     keywords: [],
+    relatedTo: [],
     cryptoKeys: [],
     photo: '',
     birthday: '',
@@ -90,5 +92,39 @@ describe('suggestRecipients', () => {
     expect(await suggestRecipients(ACC, 'jonas')).toEqual([
       { name: 'Jonas Reetz', email: 'jonas@example.com' },
     ])
+  })
+})
+
+describe('suggesting a group', () => {
+  beforeEach(async () => {
+    await db.contacts.where('accountId').equals(ACC).delete()
+  })
+
+  it('offers it first, standing for every member’s address', async () => {
+    await db.contacts.bulkPut([
+      contactRow({
+        id: 'a',
+        uid: 'urn:uuid:a',
+        given: 'Team',
+        emails: [{ label: null, value: 'a@x.org' }],
+      }),
+      contactRow({ id: 'b', uid: 'urn:uuid:b', emails: [{ label: null, value: 'b@x.org' }] }),
+      contactRow({
+        id: 'c',
+        uid: 'urn:uuid:c',
+        emails: [{ label: null, value: 'not an address' }],
+      }),
+      contactRow({
+        id: 'g',
+        kind: 'group',
+        fullName: 'Team Rocket',
+        memberUids: ['urn:uuid:a', 'urn:uuid:b', 'urn:uuid:c'],
+      }),
+    ] as never)
+
+    const s = await suggestRecipients(ACC, 'team')
+
+    expect(s[0]).toEqual({ name: 'Team Rocket', email: 'a@x.org, b@x.org' })
+    expect(s.slice(1)).toEqual([{ name: 'Team', email: 'a@x.org' }])
   })
 })

@@ -311,3 +311,51 @@ describe('public keys on a card', () => {
     ])
   })
 })
+
+describe('uids, relations and group members', () => {
+  it('reads a card’s uid and who it is related to, keeping a key mel has no card for', () => {
+    const c = toContact({
+      ...card,
+      uid: 'urn:uuid:carla',
+      relatedTo: {
+        'urn:uuid:ben': { '@type': 'Relation', relation: { spouse: true } },
+        'Oma Ilse': { '@type': 'Relation', relation: {} },
+      },
+    })
+    expect(c.uid).toBe('urn:uuid:carla')
+    expect(c.relatedTo).toEqual([
+      { key: 'urn:uuid:ben', relation: 'spouse' },
+      { key: 'Oma Ilse', relation: '' },
+    ])
+  })
+
+  it('writes the uid back unchanged, and leaves it out when the card has none', () => {
+    // Stalwart takes the same uid in an update but refuses any change to it,
+    // so an empty one must not go out as "".
+    expect(fromContact(toContact({ ...card, uid: 'urn:uuid:carla' }))['uid']).toBe('urn:uuid:carla')
+    expect(fromContact(toContact(card))['uid']).toBeUndefined()
+  })
+
+  it('writes relations as RFC 9553 Relation objects, and null once none are left', () => {
+    const c = toContact(card)
+    const out = fromContact({
+      ...c,
+      relatedTo: [
+        { key: 'urn:uuid:ben', relation: 'spouse' },
+        { key: ' ', relation: '' },
+      ],
+    })
+    expect(out['relatedTo']).toEqual({
+      'urn:uuid:ben': { '@type': 'Relation', relation: { spouse: true } },
+    })
+    expect(fromContact({ ...c, relatedTo: [] })['relatedTo']).toBeNull()
+  })
+
+  it('writes members only on a group, so editing a person never touches the key', () => {
+    const group = toContact({ ...card, kind: 'group', members: { 'urn:uuid:a': true } })
+    expect(group.memberUids).toEqual(['urn:uuid:a'])
+    expect(fromContact(group)['members']).toEqual({ 'urn:uuid:a': true })
+    expect(fromContact({ ...group, memberUids: [] })['members']).toBeNull()
+    expect(fromContact(toContact(card))['members']).toBeUndefined()
+  })
+})

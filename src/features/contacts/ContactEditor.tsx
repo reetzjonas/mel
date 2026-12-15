@@ -1,5 +1,12 @@
 import { useRef, useState } from 'react'
-import type { Contact, LabeledValue, OnlineService } from '../../domain/contact'
+import {
+  RELATION_TYPES,
+  type AddressBook,
+  type Contact,
+  type LabeledValue,
+  type OnlineService,
+  type Relation,
+} from '../../domain/contact'
 import { keyFromText, keyKind, keySize, type ContactKey } from '../../domain/contactKey'
 import { formatBytes } from '../../lib/bytes'
 import { t } from '../../lib/i18n'
@@ -8,6 +15,7 @@ import { Icon } from '../../ui/Icon'
 import { inputClass, primaryButtonClass, secondaryButtonClass } from '../../ui/styles'
 import { birthdayLabel } from './birthday'
 import { toPhotoUri } from './photo'
+import { isKnownRelation, relationLabel } from './relation'
 
 /*
  * Every field here describes *someone else*, which is why nothing in this form
@@ -122,6 +130,69 @@ function ServiceField({
           <button
             type="button"
             aria-label={`${t('contacts.removeField')}: ${t('contacts.onlineServices')}`}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center text-ink-muted hover:text-danger sm:min-h-0 sm:min-w-0"
+            onClick={() => onChange(values.filter((_, j) => j !== i))}
+          >
+            <Icon name="close" size={15} />
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** People this one is related to: a name (or another card's uid) and how. */
+function RelatedField({
+  values,
+  onChange,
+}: {
+  values: Relation[]
+  onChange: (v: Relation[]) => void
+}) {
+  const patch = (i: number, part: Partial<Relation>) =>
+    onChange(values.map((x, j) => (j === i ? { ...x, ...part } : x)))
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium text-ink-muted">{t('contacts.related')}</span>
+        <button
+          type="button"
+          aria-label={`${t('contacts.addField')}: ${t('contacts.related')}`}
+          className="inline-flex min-h-11 min-w-11 items-center justify-end text-xs text-accent sm:min-h-0 sm:min-w-0"
+          onClick={() => onChange([...values, { key: '', relation: '' }])}
+        >
+          + {t('contacts.addField')}
+        </button>
+      </div>
+      {values.map((v, i) => (
+        <div key={i} className="flex min-w-0 gap-1.5">
+          <input
+            className={`${inputClass} min-w-0 flex-1`}
+            autoComplete={NO_AUTOFILL}
+            aria-label={t('contacts.related.name')}
+            value={v.key}
+            onChange={(e) => patch(i, { key: e.target.value })}
+          />
+          <select
+            className={`${inputClass} min-w-0 !w-2/5`}
+            aria-label={t('contacts.related.type')}
+            value={v.relation}
+            onChange={(e) => patch(i, { relation: e.target.value })}
+          >
+            <option value="">{t('contacts.related.unspecified')}</option>
+            {/* One the card already carries stays choosable even when mel has no word for it. */}
+            {[
+              ...RELATION_TYPES,
+              ...(v.relation && !isKnownRelation(v.relation) ? [v.relation] : []),
+            ].map((r) => (
+              <option key={r} value={r}>
+                {relationLabel(r)}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            aria-label={`${t('contacts.removeField')}: ${t('contacts.related')}`}
             className="inline-flex min-h-11 min-w-11 items-center justify-center text-ink-muted hover:text-danger sm:min-h-0 sm:min-w-0"
             onClick={() => onChange(values.filter((_, j) => j !== i))}
           >
@@ -347,13 +418,17 @@ function PhotoField({
 
 export function ContactEditor({
   initial,
+  books = [],
   onSave,
   onCancel,
 }: {
   initial: Contact
+  /** The account's books; a choice is offered only when more than one can be written. */
+  books?: AddressBook[]
   onSave: (c: Contact) => void
   onCancel: () => void
 }) {
+  const writable = books.filter((b) => b.mayWrite)
   const [c, setC] = useState<Contact>(initial)
   const set = (patch: Partial<Contact>) => setC((cur) => ({ ...cur, ...patch }))
 
@@ -410,6 +485,26 @@ export function ContactEditor({
         </label>
       </div>
 
+      {writable.length > 1 && (
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-ink-muted">{t('contacts.book')}</span>
+          {/* One book per card: that is how every client but the server's own
+              CardDAV view treats them, and moving is choosing another. */}
+          <select
+            className={inputClass}
+            aria-label={t('contacts.book')}
+            value={Object.keys(c.addressBookIds)[0] ?? ''}
+            onChange={(e) => set({ addressBookIds: { [e.target.value]: true } })}
+          >
+            {writable.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
       <ListField
         label={t('contacts.email')}
         type="email"
@@ -436,6 +531,8 @@ export function ContactEditor({
         values={c.onlineServices}
         onChange={(onlineServices) => set({ onlineServices })}
       />
+
+      <RelatedField values={c.relatedTo} onChange={(relatedTo) => set({ relatedTo })} />
 
       <KeyField values={c.cryptoKeys} onChange={(cryptoKeys) => set({ cryptoKeys })} />
 

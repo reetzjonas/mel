@@ -1,7 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useUi } from '../../app/store'
-import { displayName, type LabeledValue } from '../../domain/contact'
+import { displayName, type Contact, type LabeledValue } from '../../domain/contact'
 import {
   keyBytes,
   keyFileName,
@@ -13,7 +13,8 @@ import {
 import { ArmoredKeyFacts } from '../pgp/KeyFacts'
 import { WkdLookup } from '../pgp/WkdLookup'
 import { ContactEditor } from './ContactEditor'
-import { useContact } from './hooks'
+import { useAddressBooks, useContact, useContacts } from './hooks'
+import { relationLabel } from './relation'
 import { birthdayLabel } from './birthday'
 import { mapHref, profileHref, telHref, webHref } from '../../lib/links'
 import { useAccounts, useCanSend } from '../mail/hooks'
@@ -176,11 +177,52 @@ function FieldList({
   )
 }
 
+/**
+ * Who this card is related to, linked to their own card where one matches —
+ * by uid, which is what a key written by mel or a careful client is, or else
+ * by the name as written, which is what a phone puts there.
+ */
+function RelatedList({ contact, contacts }: { contact: Contact; contacts: Contact[] }) {
+  if (!contact.relatedTo.length) return null
+  const find = (key: string) =>
+    contacts.find((c) => c.uid && c.uid === key) ??
+    contacts.find((c) => displayName(c).toLowerCase() === key.trim().toLowerCase())
+  return (
+    <div>
+      <div className="text-xs font-medium text-ink-muted">{t('contacts.related')}</div>
+      {contact.relatedTo.map((r) => {
+        const other = find(r.key)
+        const kind = r.relation && (
+          <span className="ml-2 text-xs text-ink-muted">({relationLabel(r.relation)})</span>
+        )
+        return other ? (
+          <Link
+            key={r.key}
+            to="/contacts/$contactId"
+            params={{ contactId: other.id }}
+            className={`block ${actionClass}`}
+          >
+            {displayName(other)}
+            {kind}
+          </Link>
+        ) : (
+          <div key={r.key} className="text-sm">
+            {r.key}
+            {kind}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 /** One contact card: its fields, actions on them, and the editor in place. */
 export function ContactDetail({ contactId }: { contactId: string }) {
   const accounts = useAccounts()
   const account = accounts?.[0]
   const contact = useContact(account?.id, contactId)
+  const contacts = useContacts(account?.id)
+  const books = useAddressBooks(account?.id)
   const navigate = useNavigate()
   const { openCompose, showSnackbar } = useUi()
   const canSend = useCanSend()
@@ -200,6 +242,7 @@ export function ContactDetail({ contactId }: { contactId: string }) {
     return (
       <ContactEditor
         initial={contact}
+        books={books ?? []}
         onCancel={() => setEditing(false)}
         onSave={(c) => {
           const cleaned = { ...c, emails: c.emails.filter((e) => e.value.trim()) }
@@ -210,6 +253,9 @@ export function ContactDetail({ contactId }: { contactId: string }) {
   }
 
   const name = displayName(contact)
+  const memberOf = (contacts ?? []).filter(
+    (g) => g.kind === 'group' && contact.uid && g.memberUids.includes(contact.uid),
+  )
   const remove = () => {
     setConfirmingDelete(false)
     void deleteContact(account.id, contact.id).then(() => {
@@ -369,6 +415,22 @@ export function ContactDetail({ contactId }: { contactId: string }) {
               {contact.keywords.map((k) => (
                 <li key={k} className="rounded-full bg-surface px-2 py-0.5 text-xs text-ink-muted">
                   {k}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <RelatedList contact={contact} contacts={contacts ?? []} />
+        {memberOf.length > 0 && (
+          <div>
+            <div className="text-xs font-medium text-ink-muted">{t('contacts.memberOf')}</div>
+            <ul className="mt-1 flex flex-wrap gap-1.5">
+              {memberOf.map((g) => (
+                <li
+                  key={g.id}
+                  className="rounded-full bg-surface px-2 py-0.5 text-xs text-ink-muted"
+                >
+                  {g.fullName}
                 </li>
               ))}
             </ul>

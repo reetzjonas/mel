@@ -206,10 +206,22 @@ export interface CalendarProvider {
   editCalendar(edit: CalendarEdit): Promise<{ id: string | null; failure: SetFailure | null }>
 }
 
+export interface AddressBookEdit {
+  create?: { name: string }
+  update?: { id: string; name: string }
+  destroy?: string
+  /** Remove the book's cards along with it; without this a non-empty one is refused. */
+  destroyWithContents?: boolean
+}
+
 export interface ContactsProvider {
   syncAddressBooks(sinceState?: string): Promise<SyncPage<AddressBook>>
   syncContacts(sinceState?: string): Promise<SyncPage<Contact>>
-  createContact(contact: Contact): Promise<{ id: string | null; failure: SetFailure | null }>
+  /** One request for the lot; the results line up with the input. */
+  createContacts(
+    contacts: Contact[],
+  ): Promise<Array<{ id: string | null; failure: SetFailure | null }>>
+  editAddressBook(edit: AddressBookEdit): Promise<{ id: string | null; failure: SetFailure | null }>
   updateContact(contact: Contact): Promise<SetFailure | null>
   destroyContacts(ids: string[]): Promise<SetFailure | null>
 }

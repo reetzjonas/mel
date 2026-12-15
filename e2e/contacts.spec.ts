@@ -114,7 +114,7 @@ test('email, phone and address on a contact are each actionable', async ({ page 
   // A new card starts without a phone line.
   await page.getByRole('button', { name: 'Add: Phone' }).click()
   await page.locator('input[type="tel"]').first().fill('(030) 12 34-56')
-  await page.getByLabel('Address').fill('Hauptstr. 1, 10115 Berlin')
+  await page.getByLabel('Address', { exact: true }).fill('Hauptstr. 1, 10115 Berlin')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('heading', { name: `Erika ${surname}` })).toBeVisible()
 
@@ -164,7 +164,7 @@ test('handles, tags, and removing a field the server already stored', async ({ p
    * is a JMAP patch, so a property mel leaves out is one the server keeps. This
    * used to "save" and leave the address exactly where it was.
    */
-  await page.getByRole('button', { name: 'Edit' }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await page.locator('input[type="email"]').first().fill('')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('heading', { name: `Erika ${surname}` })).toBeVisible()
@@ -210,7 +210,7 @@ test('a contact photo is scaled, stored and shown', async ({ page }) => {
     /^data:image\/jpeg;base64,/,
   )
 
-  await page.getByRole('button', { name: 'Edit' }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await page.getByRole('button', { name: 'Remove' }).click()
   const updated = page.waitForResponse(
     (response) =>
@@ -326,7 +326,7 @@ test('a public key on a contact survives the server and comes back out', async (
   const file = await download
   expect(file.suggestedFilename()).toBe(`Erika-${surname}.asc`)
 
-  await page.getByRole('button', { name: 'Edit' }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await page.getByRole('button', { name: 'Remove key: PGP public key' }).click()
   // Saving enqueues the update. A reload before the server acknowledges it
   // can race the outbox and bring the old key back into the local mirror.
@@ -411,4 +411,284 @@ test('the list panel can be resized, and the width survives a reload', async ({ 
 
   // Shared with every other app's panel, so leave it as it was found.
   await handle.dblclick()
+})
+
+/*
+ * What the server holds, asked directly: the merge waits out its undo window
+ * in the outbox, so neither the list on screen nor a reload (which reads the
+ * same IndexedDB) can say whether it has reached the server.
+ */
+async function serverCardCount(email: string): Promise<number> {
+  const auth =
+    'Basic ' + Buffer.from('alice@localhost:korrekt-pferd-batterie-alice').toString('base64')
+  const session = await (
+    await fetch('http://localhost:8080/.well-known/jmap', { headers: { Authorization: auth } })
+  ).json()
+  const accountId = Object.keys(session.accounts)[0]!
+  const response = await fetch(session.apiUrl as string, {
+    method: 'POST',
+    headers: { Authorization: auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:contacts'],
+      methodCalls: [['ContactCard/query', { accountId, filter: { email } }, 'q']],
+    }),
+  })
+  const [[, result]] = (await response.json()).methodResponses
+  return (result.ids as string[]).length
+}
+
+async function createContact(page: Page, given: string, surname: string, email: string) {
+  await page.getByRole('button', { name: 'New contact' }).click()
+  await page.getByLabel('First name').fill(given)
+  await page.getByLabel('Last name').fill(surname)
+  await page.locator('input[type="email"]').first().fill(email)
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: `${given} ${surname}` })).toBeVisible()
+}
+
+/** Delete what is already ticked, then check those rows are gone. */
+async function deleteSelected(page: Page, names: string[]) {
+  await page
+    .getByTestId('selection-toolbar')
+    .getByRole('button', { name: 'Delete contact' })
+    .click()
+  await page
+    .getByRole('dialog', { name: 'Delete contact' })
+    .getByRole('button', { name: 'Delete contact' })
+    .click()
+  for (const name of names) await expect(page.getByRole('link', { name })).toHaveCount(0)
+}
+
+async function deleteContactsNamed(page: Page, names: string[]) {
+  for (const name of names) await page.getByRole('checkbox', { name: `Select ${name}` }).click()
+  await deleteSelected(page, names)
+}
+
+test('address books: create one, file a contact into it, rename it, delete it with its contents', async ({
+  page,
+}) => {
+  const tag = Date.now() % 100000
+  const book = `Verein ${tag}`
+  const surname = `Booked${tag}`
+  const sidebar = page.getByTestId('contacts-sidebar')
+
+  await login(page)
+  await page.getByRole('link', { name: 'Contacts' }).first().click()
+
+  await sidebar.getByRole('button', { name: 'New address book' }).click()
+  const create = page.getByRole('dialog', { name: 'New address book' })
+  await create.getByLabel('Name').fill(book)
+  await create.getByRole('button', { name: 'Save' }).click()
+  await expect(sidebar.getByRole('button', { name: book, exact: true })).toBeVisible()
+
+  // With two books to choose from, the editor offers the choice.
+  await page.getByRole('button', { name: 'New contact' }).click()
+  await page.getByLabel('Address book', { exact: true }).selectOption({ label: book })
+  await page.getByLabel('First name').fill('Erika')
+  await page.getByLabel('Last name').fill(surname)
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: `Erika ${surname}` })).toBeVisible()
+
+  // The book's own view lists it; another contact in the default book is not there.
+  await sidebar.getByRole('button', { name: book, exact: true }).click()
+  await expect(page.getByRole('link', { name: `Erika ${surname}` })).toBeVisible()
+  await sidebar.getByRole('button', { name: 'All contacts' }).click()
+
+  await sidebar.getByRole('button', { name: `Edit: ${book}` }).click()
+  const edit = page.getByRole('dialog', { name: 'Edit address book' })
+  await edit.getByLabel('Name').fill(`${book} e.V.`)
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect(sidebar.getByRole('button', { name: `${book} e.V.`, exact: true })).toBeVisible()
+
+  // Not empty: the server refuses, and mel asks before taking the contact along.
+  await sidebar.getByRole('button', { name: `Edit: ${book} e.V.` }).click()
+  await page
+    .getByRole('dialog', { name: 'Edit address book' })
+    .getByRole('button', { name: 'Delete address book' })
+    .click()
+  await page
+    .getByRole('dialog', { name: 'Delete address book' })
+    .getByRole('button', { name: 'Delete address book' })
+    .click()
+  const second = page.getByRole('dialog', { name: 'Delete address book' })
+  await expect(second.getByText('still holds contacts')).toBeVisible()
+  await second.getByRole('button', { name: 'Delete address book' }).click()
+
+  await expect(sidebar.getByRole('button', { name: `${book} e.V.`, exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: `Erika ${surname}` })).toHaveCount(0)
+})
+
+test('groups: create one, add contacts to it, write to all of them, remove one', async ({
+  page,
+}) => {
+  const tag = Date.now() % 100000
+  const group = `Chor ${tag}`
+  const [a, b] = [`Alto${tag}`, `Bass${tag}`]
+  const emails = [a, b].map((n) => `${n.toLowerCase()}@example.org`)
+  const sidebar = page.getByTestId('contacts-sidebar')
+
+  await login(page)
+  await page.getByRole('link', { name: 'Contacts' }).first().click()
+  await createContact(page, 'Erika', a, emails[0]!)
+  await createContact(page, 'Erika', b, emails[1]!)
+
+  await sidebar.getByRole('button', { name: 'New group' }).click()
+  const create = page.getByRole('dialog', { name: 'New group' })
+  await create.getByLabel('Name').fill(group)
+  await create.getByRole('button', { name: 'Save' }).click()
+  await expect(sidebar.getByRole('button', { name: group, exact: true })).toBeVisible()
+
+  await page.getByRole('checkbox', { name: `Select Erika ${a}` }).click()
+  await page.getByRole('checkbox', { name: `Select Erika ${b}` }).click()
+  await page.getByTestId('selection-toolbar').getByRole('button', { name: 'Add to group' }).click()
+  await page
+    .getByRole('dialog', { name: 'Add to group' })
+    .getByRole('button', { name: group })
+    .click()
+  await expect(page.getByText(`Added to ${group}`)).toBeVisible()
+
+  // The group's view lists exactly its members, and the card names the group.
+  await sidebar.getByRole('button', { name: group, exact: true }).click()
+  await expect(page.getByRole('link', { name: `Erika ${a}` })).toBeVisible()
+  await expect(page.getByRole('link', { name: `Erika ${b}` })).toBeVisible()
+  await page.getByRole('link', { name: `Erika ${a}` }).click()
+  await expect(page.getByRole('article').getByText(group)).toBeVisible()
+
+  // Picking the group in compose writes every member's address.
+  await page.getByRole('link', { name: 'Mail' }).first().click()
+  await page.getByRole('button', { name: 'New message' }).click()
+  await page.getByPlaceholder('To', { exact: true }).fill(`chor ${tag}`)
+  const suggestion = page.getByRole('button', { name: new RegExp(group) })
+  await expect(suggestion).toBeVisible({ timeout: 5000 })
+  await suggestion.click()
+  await expect(page.getByPlaceholder('To', { exact: true })).toHaveValue(`${emails.join(', ')}, `)
+  await page.getByRole('button', { name: 'Discard' }).click()
+
+  await page.getByRole('link', { name: 'Contacts' }).first().click()
+  await sidebar.getByRole('button', { name: group, exact: true }).click()
+  await page.getByRole('checkbox', { name: `Select Erika ${b}` }).click()
+  await page
+    .getByTestId('selection-toolbar')
+    .getByRole('button', { name: 'Remove from group' })
+    .click()
+  await expect(page.getByRole('link', { name: `Erika ${b}` })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: `Erika ${a}` })).toBeVisible()
+
+  // Deleting the group leaves its members alone.
+  await sidebar.getByRole('button', { name: `Edit: ${group}` }).click()
+  await page
+    .getByRole('dialog', { name: 'Edit group' })
+    .getByRole('button', { name: 'Delete group' })
+    .click()
+  await page
+    .getByRole('dialog', { name: 'Delete group' })
+    .getByRole('button', { name: 'Delete group' })
+    .click()
+  await expect(sidebar.getByRole('button', { name: group, exact: true })).toHaveCount(0)
+  await deleteContactsNamed(page, [`Erika ${a}`, `Erika ${b}`])
+})
+
+test('a vCard file comes in, names what it skipped, and goes back out', async ({ page }) => {
+  const tag = Date.now() % 100000
+  const vcf = [
+    'BEGIN:VCARD',
+    'VERSION:3.0',
+    `N:Importa${tag};Carla;;;`,
+    `FN:Carla Importa${tag}`,
+    `EMAIL;TYPE=WORK:carla.${tag}@example.org`,
+    'CATEGORIES:imported',
+    'END:VCARD',
+    'BEGIN:VCARD',
+    'VERSION:4.0',
+    `FN:Ben Importb${tag}`,
+    'TEL;TYPE=home:+49 30 1234567',
+    'END:VCARD',
+    'BEGIN:VCARD',
+    'VERSION:4.0',
+    'NOTE:nothing to call this one by',
+    'END:VCARD',
+  ].join('\r\n')
+
+  await login(page)
+  await page.getByRole('link', { name: 'Contacts' }).first().click()
+  await page.getByRole('button', { name: 'More list actions' }).click()
+  await page.getByRole('menuitem', { name: 'Import vCard…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Import contacts' })
+  await dialog.getByLabel('Choose a .vcf file').setInputFiles({
+    name: 'contacts.vcf',
+    mimeType: 'text/vcard',
+    buffer: Buffer.from(vcf),
+  })
+  await expect(dialog.getByText('Contacts found: 2')).toBeVisible()
+  await expect(dialog.getByText('Card 3')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(dialog.getByText('Contacts imported: 2')).toBeVisible({ timeout: 10_000 })
+  await dialog.getByRole('button', { name: 'Close' }).last().click()
+
+  await page.getByRole('link', { name: `Carla Importa${tag}` }).click()
+  await expect(page.getByRole('article').getByText(`carla.${tag}@example.org`)).toBeVisible()
+  await expect(page.getByRole('article').getByText('imported')).toBeVisible()
+
+  await page.getByRole('checkbox', { name: `Select Carla Importa${tag}` }).click()
+  await page.getByRole('checkbox', { name: `Select Ben Importb${tag}` }).click()
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByTestId('selection-toolbar').getByRole('button', { name: 'Export' }).click(),
+  ])
+  expect(download.suggestedFilename()).toBe('All contacts.vcf')
+  const exported = await (await download.createReadStream()).toArray()
+  const text = Buffer.concat(exported as Buffer[]).toString('utf8')
+  expect(text.match(/BEGIN:VCARD/g)).toHaveLength(2)
+  expect(text).toContain(`EMAIL;TYPE=work:carla.${tag}@example.org`)
+  expect(text).toContain(`FN:Ben Importb${tag}`)
+
+  // Still ticked from the export.
+  await deleteSelected(page, [`Carla Importa${tag}`, `Ben Importb${tag}`])
+})
+
+test('duplicates are found, merged into one card, and the merge can be undone', async ({
+  page,
+}) => {
+  const tag = Date.now() % 100000
+  const surname = `Twin${tag}`
+  const email = `twin.${tag}@example.org`
+
+  await login(page)
+  await page.getByRole('link', { name: 'Contacts' }).first().click()
+  await createContact(page, 'Erika', surname, email)
+  await page.getByRole('button', { name: 'New contact' }).click()
+  await page.getByLabel('First name').fill('Erika')
+  await page.getByLabel('Last name').fill(surname)
+  await page.getByLabel('Company').fill('Duplikat GmbH')
+  await page.locator('input[type="email"]').first().fill(email.toUpperCase())
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('link', { name: `Erika ${surname}` })).toHaveCount(2)
+
+  const findAndMerge = async () => {
+    await page.getByRole('button', { name: 'More list actions' }).click()
+    await page.getByRole('menuitem', { name: 'Find duplicates' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Possible duplicates' })
+    await dialog
+      .getByRole('region', { name: `Erika ${surname}` })
+      .getByRole('button', { name: 'Merge' })
+      .click()
+    await expect(dialog.getByRole('region', { name: `Erika ${surname}` })).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Close' }).click()
+  }
+
+  await findAndMerge()
+  await expect(page.getByRole('link', { name: `Erika ${surname}` })).toHaveCount(1)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByRole('link', { name: `Erika ${surname}` })).toHaveCount(2)
+
+  await findAndMerge()
+  await expect(page.getByRole('link', { name: `Erika ${surname}` })).toHaveCount(1)
+  // The kept card is the fuller one, and it held on to the company.
+  await page.getByRole('link', { name: `Erika ${surname}` }).click()
+  await expect(page.getByRole('article').getByText('Duplikat GmbH')).toBeVisible()
+  // Once the undo window has passed, the server holds one card for the address.
+  await expect
+    .poll(() => serverCardCount(email), { timeout: 30_000, message: `cards for ${email}` })
+    .toBe(1)
+  await deleteContactsNamed(page, [`Erika ${surname}`])
 })

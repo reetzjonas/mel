@@ -1,26 +1,49 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Contact } from '../domain/contact'
+import { emptyContact, emptyGroup, type Contact } from '../domain/contact'
 import { db } from '../storage/db'
 import { openEnvelope } from '../storage/envelope'
 
 const enqueued: Array<Record<string, unknown>> = []
+const delays: number[] = []
+/** Seqs still waiting; cancel() fails for one that has already gone out. */
+const queued = new Set<number>()
 vi.mock('../sync/outbox', () => ({
-  enqueue: (_accountId: string, action: Record<string, unknown>) => {
+  enqueue: (_accountId: string, action: Record<string, unknown>, opts?: { delayMs?: number }) => {
     enqueued.push(action)
-    return Promise.resolve(1)
+    delays.push(opts?.delayMs ?? 0)
+    queued.add(enqueued.length)
+    return Promise.resolve(enqueued.length)
   },
+  cancel: (seq: number) => Promise.resolve(queued.delete(seq)),
 }))
+vi.mock('../sync/engine', () => ({ syncAccount: () => Promise.resolve() }))
 
 let createOnServer: () => { id: string | null; failure: unknown } = () => ({
   id: 'server-id',
   failure: null,
 })
+const createdOnServer: Contact[] = []
 vi.mock('../sync/connections', () => ({
   connectionFor: () =>
-    Promise.resolve({ contacts: { createContact: () => Promise.resolve(createOnServer()) } }),
+    Promise.resolve({
+      contacts: {
+        createContacts: (cards: Contact[]) => {
+          createdOnServer.push(...cards)
+          return Promise.resolve(cards.map(() => createOnServer()))
+        },
+      },
+    }),
 }))
 
-const { createContact, deleteContact, deleteContacts, updateContact } = await import('./contacts')
+const {
+  addToGroup,
+  createContact,
+  deleteContact,
+  deleteContacts,
+  importContacts,
+  mergeDuplicates,
+  updateContact,
+} = await import('./contacts')
 
 const ACC = 'acc'
 
@@ -45,6 +68,9 @@ const online = (value: boolean) =>
 
 beforeEach(async () => {
   enqueued.length = 0
+  delays.length = 0
+  queued.clear()
+  createdOnServer.length = 0
   createOnServer = () => ({ id: 'server-id', failure: null })
   online(true)
   await db.contacts.where('accountId').equals(ACC).delete()
@@ -161,5 +187,115 @@ describe('editing and removing a contact', () => {
     await deleteContacts(ACC, ['local-abc'])
 
     expect(enqueued).toEqual([])
+  })
+})
+
+const stored = async (id: string) => {
+  const row = await db.contacts.get([ACC, id])
+  return row ? (openEnvelope(row.payload) as Contact) : undefined
+}
+
+const person = (id: string, over: Partial<Contact> = {}): Contact => ({
+  ...emptyContact('ab'),
+  id,
+  uid: `urn:uuid:${id}`,
+  ...over,
+})
+
+describe('giving a card its uid', () => {
+  it('assigns one on create, since the server never will', async () => {
+    await createContact(ACC, contact())
+    expect(createdOnServer[0]!.uid).toMatch(/^urn:uuid:[0-9a-f-]{36}$/)
+  })
+
+  it('keeps one the card already carries, such as an imported vCard’s', async () => {
+    await createContact(ACC, contact({ uid: 'urn:uuid:from-vcard' }))
+    expect(createdOnServer[0]!.uid).toBe('urn:uuid:from-vcard')
+  })
+})
+
+describe('importing', () => {
+  it('creates in batches into the chosen book and reports each refusal by name', async () => {
+    let n = 0
+    createOnServer = () =>
+      ++n === 2
+        ? { id: null, failure: { type: 'invalidProperties', description: 'no name' } }
+        : { id: `id-${n}`, failure: null }
+    const cards = Array.from({ length: 51 }, (_, i) => ({
+      ...person('', { fullName: `Person ${i}` }),
+    }))
+
+    const outcome = await importContacts(ACC, cards, 'other-book')
+
+    expect(outcome.created).toBe(50)
+    expect(outcome.refused).toEqual([{ name: 'Person 1', reason: 'no name' }])
+    expect(createdOnServer.every((c) => c.addressBookIds['other-book'])).toBe(true)
+    expect((await stored('id-51'))?.fullName).toBe('Person 50')
+    // Server-first: nothing went through the outbox.
+    expect(enqueued).toEqual([])
+  })
+})
+
+describe('groups', () => {
+  it('adds only cards that have a uid, and says how many could not join', async () => {
+    const group = { ...emptyGroup('ab', 'Team'), id: 'g', uid: 'urn:uuid:g' }
+    const left = await addToGroup(ACC, group, [person('a'), person('b', { uid: '' })])
+
+    expect(left).toBe(1)
+    expect(enqueued).toMatchObject([
+      { kind: 'contact.update', contact: { id: 'g', memberUids: ['urn:uuid:a'] } },
+    ])
+  })
+})
+
+describe('merging duplicates', () => {
+  const setUp = async () => {
+    const keep = person('keep', { given: 'Ada', emails: [{ value: 'a@x.org', label: null }] })
+    const fold = person('fold', { given: 'Ada', phones: [{ value: '0301234567', label: null }] })
+    const group = {
+      ...emptyGroup('ab', 'Team'),
+      id: 'g',
+      uid: 'urn:uuid:g',
+      memberUids: ['urn:uuid:fold'],
+    }
+    for (const c of [keep, fold, group]) await updateContact(ACC, c)
+    enqueued.length = 0
+    delays.length = 0
+    queued.clear()
+    const undo = await mergeDuplicates(ACC, [keep, fold], [group])
+    return { keep, fold, group, undo }
+  }
+
+  it('folds locally at once, and holds every server write back for the undo window', async () => {
+    await setUp()
+
+    expect((await stored('keep'))?.phones).toEqual([{ value: '0301234567', label: null }])
+    expect(await stored('fold')).toBeUndefined()
+    expect((await stored('g'))?.memberUids).toEqual(['urn:uuid:keep'])
+    expect(enqueued.map((a) => a['kind'])).toEqual([
+      'contact.update',
+      'contact.update',
+      'contact.destroy',
+    ])
+    expect(new Set(delays)).toEqual(new Set([10_000]))
+  })
+
+  it('undoes exactly: the queued writes are withdrawn and the cards come back as they were', async () => {
+    const { keep, fold, group, undo } = await setUp()
+
+    await expect(undo()).resolves.toBe(true)
+
+    expect(queued.size).toBe(0)
+    expect(await stored('keep')).toEqual(keep)
+    expect(await stored('fold')).toEqual(fold)
+    expect(await stored('g')).toEqual(group)
+  })
+
+  it('says so when a write has already gone out, rather than half-restoring', async () => {
+    const { undo } = await setUp()
+    queued.delete(3)
+
+    await expect(undo()).resolves.toBe(false)
+    expect(await stored('fold')).toBeUndefined()
   })
 })

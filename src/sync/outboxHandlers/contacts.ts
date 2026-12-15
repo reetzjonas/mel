@@ -3,8 +3,8 @@ import type { Handlers } from '../outbox'
 
 export const contactHandlers = {
   async 'contact.create'({ accountId, conn, need, failureError }, action) {
-    const r = await need(conn.contacts, 'contacts').createContact(action.contact)
-    if (r.failure) throw failureError(r.failure)
+    const [r] = await need(conn.contacts, 'contacts').createContacts([action.contact])
+    if (r!.failure) throw failureError(r!.failure)
     // The server row arrives via sync; drop the optimistic temp row.
     await db.contacts.delete([accountId, action.tempId])
   },
