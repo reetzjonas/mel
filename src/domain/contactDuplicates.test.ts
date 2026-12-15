@@ -107,6 +107,53 @@ describe('merging', () => {
   })
 })
 
+describe('merging lists', () => {
+  it('joins every list without repeats, comparing each the way it is written differently', () => {
+    const merged = mergeContacts([
+      card('keep', {
+        urls: [{ value: 'https://ada.example', label: null }],
+        addresses: [{ full: 'St James’s Square 12, London', label: 'home' }],
+        onlineServices: [{ service: 'Mastodon', user: '@ada@x.social', uri: '' }],
+        relatedTo: [{ key: 'urn:uuid:byron', relation: 'parent' }],
+        cryptoKeys: [{ uri: 'data:application/pgp-keys;base64,AAAA', mediaType: '' }],
+      }),
+      card('other', {
+        urls: [
+          { value: 'HTTPS://ADA.EXAMPLE', label: 'work' },
+          { value: 'https://engine.example', label: null },
+        ],
+        addresses: [{ full: 'st james’s square 12, london', label: null }],
+        onlineServices: [
+          { service: 'Mastodon', user: '@Ada@x.social', uri: '' },
+          { service: 'Matrix', user: '@ada:m.org', uri: 'matrix:u/ada:m.org' },
+        ],
+        relatedTo: [
+          { key: 'urn:uuid:byron', relation: '' },
+          { key: 'Charles Babbage', relation: 'colleague' },
+        ],
+        cryptoKeys: [
+          { uri: 'data:application/pgp-keys;base64,AAAA', mediaType: 'application/pgp-keys' },
+        ],
+      }),
+    ])
+    expect(merged.urls.map((u) => u.value)).toEqual([
+      'https://ada.example',
+      'https://engine.example',
+    ])
+    expect(merged.addresses).toHaveLength(1)
+    expect(merged.onlineServices.map((o) => o.service)).toEqual(['Mastodon', 'Matrix'])
+    expect(merged.relatedTo).toEqual([
+      { key: 'urn:uuid:byron', relation: 'parent' },
+      { key: 'Charles Babbage', relation: 'colleague' },
+    ])
+    expect(merged.cryptoKeys).toHaveLength(1)
+  })
+
+  it('refuses to merge nothing', () => {
+    expect(() => mergeContacts([])).toThrow()
+  })
+})
+
 describe('group members', () => {
   it('resolves uids to cards in the group’s order, skipping ones nobody carries', () => {
     const a = card('a')

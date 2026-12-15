@@ -11,7 +11,7 @@ import { mergeContacts } from '../domain/contactDuplicates'
 import type { ImportedCard } from '../domain/vcard'
 import { db, type ContactRow } from '../storage/db'
 import { openEnvelope, sealPlain } from '../storage/envelope'
-import { cancel, enqueue } from '../sync/outbox'
+import { enqueue } from '../sync/outbox'
 
 function toRow(accountId: string, c: Contact): ContactRow {
   return {
@@ -166,54 +166,44 @@ export async function removeFromGroup(
   })
 }
 
-/** How long a merge waits in the outbox, which is how long it can be undone. */
-export const MERGE_UNDO_MS = 10_000
-
 /**
- * Fold duplicate cards into the first one (see domain `mergeContacts`).
+ * Fold duplicate cards into the first one (see domain `mergeContacts`), and
+ * point groups that named a folded card at the kept one instead.
  *
- * Locally at once; on the server only after `MERGE_UNDO_MS`, so the returned
- * undo can still take the queued writes back and restore the rows exactly.
- * Groups that named a folded card are pointed at the kept one instead. Undo
- * resolves false once a write has already gone out.
+ * Written through at once, like any edit. Holding the writes back for an undo
+ * window left the server with the old cards for that long, and a sync in
+ * between — the push that follows creating one of them, say — put the folded
+ * card straight back. The undo returned is the inverse instead: the kept card
+ * and the groups as they were, and the folded cards created again under their
+ * own uids, so their group memberships survive the round trip.
  */
 export async function mergeDuplicates(
   accountId: string,
   cards: readonly Contact[],
   groups: readonly Contact[],
-): Promise<() => Promise<boolean>> {
+): Promise<() => Promise<void>> {
   const merged = mergeContacts(cards)
   const folded = cards.slice(1)
   const foldedUids = new Set(folded.map((c) => c.uid).filter(Boolean))
   const touchedGroups = groups.filter((g) => g.memberUids.some((uid) => foldedUids.has(uid)))
-  const repointed = touchedGroups.map((g) => ({
-    ...g,
-    memberUids: [
-      ...new Set(g.memberUids.map((uid) => (foldedUids.has(uid) ? merged.uid : uid))),
-    ].filter(Boolean),
-  }))
 
-  await db.contacts.bulkPut([merged, ...repointed].map((c) => toRow(accountId, c)))
-  await db.contacts.bulkDelete(folded.map((c) => [accountId, c.id]))
-  const seqs = [
-    ...(await queueUpdate(accountId, merged, MERGE_UNDO_MS)),
-    ...(await Promise.all(repointed.map((g) => queueUpdate(accountId, g, MERGE_UNDO_MS)))).flat(),
-  ]
-  const synced = folded.filter((c) => !c.id.startsWith('local-')).map((c) => c.id)
-  if (synced.length)
-    seqs.push(
-      await enqueue(
-        accountId,
-        { kind: 'contact.destroy', ids: synced },
-        { delayMs: MERGE_UNDO_MS },
-      ),
-    )
+  await updateContact(accountId, merged)
+  for (const g of touchedGroups)
+    await updateContact(accountId, {
+      ...g,
+      memberUids: [
+        ...new Set(g.memberUids.map((uid) => (foldedUids.has(uid) ? merged.uid : uid))),
+      ].filter(Boolean),
+    })
+  await deleteContacts(
+    accountId,
+    folded.map((c) => c.id),
+  )
 
   return async () => {
-    const cancelled = await Promise.all(seqs.map(cancel))
-    if (cancelled.some((ok) => !ok)) return false
-    await db.contacts.bulkPut([...cards, ...touchedGroups].map((c) => toRow(accountId, c)))
-    return true
+    await updateContact(accountId, cards[0]!)
+    for (const g of touchedGroups) await updateContact(accountId, g)
+    for (const { id: _id, ...card } of folded) await createContact(accountId, card)
   }
 }
 

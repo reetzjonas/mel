@@ -3,7 +3,7 @@ import { useUi } from '../../app/store'
 import { displayName, type Contact } from '../../domain/contact'
 import { findDuplicates } from '../../domain/contactDuplicates'
 import { t } from '../../lib/i18n'
-import { MERGE_UNDO_MS, mergeDuplicates } from '../../services/contacts'
+import { mergeDuplicates } from '../../services/contacts'
 import { Avatar } from '../../ui/Avatar'
 import { DialogHeader } from '../../ui/DialogHeader'
 import { modalPanelClass, modalScrimClass, primaryButtonClass } from '../../ui/styles'
@@ -33,17 +33,11 @@ export function DuplicatesDialog({
 
   async function merge(set: Contact[]) {
     const undo = await mergeDuplicates(accountId, set, groups)
-    showSnackbar(
-      {
-        message: t('contacts.duplicates.merged'),
-        actionLabel: t('mail.undo'),
-        action: () =>
-          void undo().then((ok) => {
-            if (!ok) showSnackbar({ message: t('contacts.duplicates.undoFailed') })
-          }),
-      },
-      MERGE_UNDO_MS,
-    )
+    showSnackbar({
+      message: t('contacts.duplicates.merged'),
+      actionLabel: t('mail.undo'),
+      action: () => void undo(),
+    })
   }
 
   return (

@@ -4,17 +4,11 @@ import { db } from '../storage/db'
 import { openEnvelope } from '../storage/envelope'
 
 const enqueued: Array<Record<string, unknown>> = []
-const delays: number[] = []
-/** Seqs still waiting; cancel() fails for one that has already gone out. */
-const queued = new Set<number>()
 vi.mock('../sync/outbox', () => ({
-  enqueue: (_accountId: string, action: Record<string, unknown>, opts?: { delayMs?: number }) => {
+  enqueue: (_accountId: string, action: Record<string, unknown>) => {
     enqueued.push(action)
-    delays.push(opts?.delayMs ?? 0)
-    queued.add(enqueued.length)
     return Promise.resolve(enqueued.length)
   },
-  cancel: (seq: number) => Promise.resolve(queued.delete(seq)),
 }))
 vi.mock('../sync/engine', () => ({ syncAccount: () => Promise.resolve() }))
 
@@ -68,8 +62,6 @@ const online = (value: boolean) =>
 
 beforeEach(async () => {
   enqueued.length = 0
-  delays.length = 0
-  queued.clear()
   createdOnServer.length = 0
   createOnServer = () => ({ id: 'server-id', failure: null })
   online(true)
@@ -236,6 +228,14 @@ describe('importing', () => {
   })
 })
 
+describe('importing, when the server says little', () => {
+  it('names a refusal by its type when it carries no description', async () => {
+    createOnServer = () => ({ id: null, failure: { type: 'overQuota' } })
+    const outcome = await importContacts(ACC, [person('', { fullName: 'Grace' })], 'ab')
+    expect(outcome).toEqual({ created: 0, refused: [{ name: 'Grace', reason: 'overQuota' }] })
+  })
+})
+
 describe('groups', () => {
   it('adds only cards that have a uid, and says how many could not join', async () => {
     const group = { ...emptyGroup('ab', 'Team'), id: 'g', uid: 'urn:uuid:g' }
@@ -260,42 +260,35 @@ describe('merging duplicates', () => {
     }
     for (const c of [keep, fold, group]) await updateContact(ACC, c)
     enqueued.length = 0
-    delays.length = 0
-    queued.clear()
     const undo = await mergeDuplicates(ACC, [keep, fold], [group])
     return { keep, fold, group, undo }
   }
 
-  it('folds locally at once, and holds every server write back for the undo window', async () => {
+  it('writes the merge through at once, groups pointed at the card that stays', async () => {
+    // Held back, the old cards stayed on the server, and the next sync put the
+    // folded one straight back into the list.
     await setUp()
 
     expect((await stored('keep'))?.phones).toEqual([{ value: '0301234567', label: null }])
     expect(await stored('fold')).toBeUndefined()
     expect((await stored('g'))?.memberUids).toEqual(['urn:uuid:keep'])
-    expect(enqueued.map((a) => a['kind'])).toEqual([
-      'contact.update',
-      'contact.update',
-      'contact.destroy',
+    expect(enqueued).toMatchObject([
+      { kind: 'contact.update', contact: { id: 'keep' } },
+      { kind: 'contact.update', contact: { id: 'g', memberUids: ['urn:uuid:keep'] } },
+      { kind: 'contact.destroy', ids: ['fold'] },
     ])
-    expect(new Set(delays)).toEqual(new Set([10_000]))
   })
 
-  it('undoes exactly: the queued writes are withdrawn and the cards come back as they were', async () => {
-    const { keep, fold, group, undo } = await setUp()
+  it('undoes by writing the old state back, the folded card again under its own uid', async () => {
+    const { keep, group, undo } = await setUp()
+    enqueued.length = 0
 
-    await expect(undo()).resolves.toBe(true)
+    await undo()
 
-    expect(queued.size).toBe(0)
     expect(await stored('keep')).toEqual(keep)
-    expect(await stored('fold')).toEqual(fold)
     expect(await stored('g')).toEqual(group)
-  })
-
-  it('says so when a write has already gone out, rather than half-restoring', async () => {
-    const { undo } = await setUp()
-    queued.delete(3)
-
-    await expect(undo()).resolves.toBe(false)
-    expect(await stored('fold')).toBeUndefined()
+    expect(createdOnServer).toMatchObject([{ uid: 'urn:uuid:fold', given: 'Ada' }])
+    // The group names the uid again, and the re-created card carries it.
+    expect((await stored('server-id'))?.uid).toBe('urn:uuid:fold')
   })
 })

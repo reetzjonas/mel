@@ -222,3 +222,18 @@ describe('toVCard', () => {
     expect(toVCard([])).toBe('')
   })
 })
+
+describe('parameter values', () => {
+  it('reads caret escapes (RFC 6868) in a quoted parameter', () => {
+    const { cards } = parseVCards(
+      [
+        'BEGIN:VCARD',
+        'VERSION:4.0',
+        'FN:Ada',
+        `IMPP;X-SERVICE-TYPE="Say ^'hi^' ^^ there":xmpp:ada@example.org`,
+        'END:VCARD',
+      ].join('\r\n'),
+    )
+    expect(cards[0]!.onlineServices[0]!.service).toBe('Say "hi" ^ there')
+  })
+})

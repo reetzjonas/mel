@@ -6,17 +6,20 @@ import { openEnvelope, sealPlain } from '../storage/envelope'
 
 const edits: AddressBookEdit[] = []
 let failWith: SetFailure | null = null
+let hasProvider = true
 const syncAccount = vi.fn(async () => {})
 
 vi.mock('../sync/connections', () => ({
   connectionFor: () =>
     Promise.resolve({
-      contacts: {
-        editAddressBook: (edit: AddressBookEdit) => {
-          edits.push(edit)
-          return Promise.resolve({ id: 'new', failure: failWith })
-        },
-      },
+      contacts: hasProvider
+        ? {
+            editAddressBook: (edit: AddressBookEdit) => {
+              edits.push(edit)
+              return Promise.resolve({ id: 'new', failure: failWith })
+            },
+          }
+        : null,
     }),
 }))
 vi.mock('../sync/engine', () => ({ syncAccount: () => syncAccount() }))
@@ -48,6 +51,7 @@ beforeEach(async () => {
   })
   edits.length = 0
   failWith = null
+  hasProvider = true
   syncAccount.mockClear()
 })
 
@@ -80,5 +84,32 @@ describe('address books', () => {
     expect(edits).toEqual([{ destroy: 'b1', destroyWithContents: true }])
     expect(await stored('b1')).toBeUndefined()
     expect(await db.contacts.get(['acc', 'c1'])).toBeUndefined()
+  })
+})
+
+describe('when the server cannot do it', () => {
+  it('says so for every action rather than writing anything', async () => {
+    hasProvider = false
+    expect(await createAddressBook('acc', 'Work')).toBe('noProvider')
+    expect(await renameAddressBook('acc', 'b1', 'New')).toBe('noProvider')
+    expect(await deleteAddressBook('acc', 'b1')).toEqual({ ok: false, message: 'noProvider' })
+    expect(edits).toEqual([])
+  })
+
+  it('stores no new book when the create is refused, and names the refusal by type', async () => {
+    failWith = { type: 'forbidden', permanent: true }
+    expect(await createAddressBook('acc', 'Work')).toBe('forbidden')
+    expect(await stored('new')).toBeUndefined()
+  })
+
+  it('reports a refused delete that is not about contents as an error, keeping the book', async () => {
+    failWith = { type: 'forbidden', description: 'shared with you', permanent: true }
+    expect(await deleteAddressBook('acc', 'b1')).toEqual({
+      ok: false,
+      hasContents: false,
+      message: 'shared with you',
+    })
+    expect(await stored('b1')).toBeDefined()
+    expect(await db.contacts.get(['acc', 'c1'])).toBeDefined()
   })
 })

@@ -135,7 +135,5 @@ export const contacts: Record<keyof typeof english, string> = {
   'contacts.duplicates.merge': 'Zusammenführen',
   'contacts.duplicates.kept': 'bleibt',
   'contacts.duplicates.merged': 'Kontakte zusammengeführt',
-  'contacts.duplicates.undoFailed':
-    'Zu spät zum Rückgängigmachen: Die Zusammenführung ist schon beim Server.',
   'contacts.duplicates.close': 'Schließen',
 }
