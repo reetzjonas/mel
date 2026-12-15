@@ -59,10 +59,14 @@ phone (last eight digits, so `+49 30 …` and `030 …` agree) or a name
 is transitive. Each set leads with the card to keep: one with a uid first (only
 it can stay a group member), then the fullest.
 
-`mergeDuplicates` writes locally at once and queues the server writes (update
-of the kept card, repointed groups, destroy of the rest) with a 10 s delay —
-the snackbar's undo cancels them and restores the rows exactly. Once a write
-has gone out, undo says so instead of half-restoring.
+`mergeDuplicates` writes through at once — update of the kept card, groups
+repointed, destroy of the rest — like any other edit, and its undo is the
+inverse: the kept card and the groups as they were, and the folded cards
+created again under **their own uids** (Stalwart accepts a uid again once its
+card is gone), so group memberships survive. An earlier version held the writes
+in the outbox for a 10 s undo window instead; the sync engine does not know
+about pending actions, so the first sync in that window (the push after
+creating one of the cards, say) put the folded card straight back.
 
 ## relatedTo
 

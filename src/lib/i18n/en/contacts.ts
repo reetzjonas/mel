@@ -133,6 +133,5 @@ export const contacts = {
   'contacts.duplicates.merge': 'Merge',
   'contacts.duplicates.kept': 'kept',
   'contacts.duplicates.merged': 'Contacts merged',
-  'contacts.duplicates.undoFailed': 'Too late to undo: the merge has already reached the server.',
   'contacts.duplicates.close': 'Close',
 }

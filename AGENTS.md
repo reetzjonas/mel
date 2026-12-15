@@ -166,8 +166,8 @@ working on that specific feature, not on every session:
   `docs/notes/pgp-smime.md`
 - **Contacts: address books, groups, vCard, duplicates** (milestone 2: the
   sidebar, why Stalwart's missing uids keep older cards out of groups,
-  server-first books vs outbox groups, client-side vCard, merge with a
-  delayed-outbox undo): `docs/notes/contacts.md`
+  server-first books vs outbox groups, client-side vCard, why a merge's
+  undo is an inverse write and not a held-back one): `docs/notes/contacts.md`
 - **Settings sync** (issue #20): theme, language and a few other preferences
   mirrored to `.mel/settings.json` via JMAP FileNode — what syncs and what
   deliberately stays local, the read-merge-write schema-evolution rule, why
