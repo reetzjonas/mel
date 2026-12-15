@@ -804,6 +804,13 @@ async function dragBy(page: Page, block: ReturnType<Page['locator']>, dx: number
   await page.mouse.up()
 }
 
+async function dayColumnWidth(page: Page, date: string) {
+  const slot = page.getByTestId(`slot-${date}-10`)
+  const box = await slot.boundingBox()
+  if (!box) throw new Error(`Missing week-grid slot on ${date}`)
+  return box.width
+}
+
 test('drag an event to another time and day, then resize it', async ({ page }) => {
   test.setTimeout(120_000)
   const title = `Drag-${Date.now() % 100000}`
@@ -827,15 +834,11 @@ test('drag an event to another time and day, then resize it', async ({ page }) =
   const startedAt = await page.getByLabel('Start', { exact: true }).inputValue()
   await page.getByRole('button', { name: 'Cancel' }).click()
 
-  /*
-   * Asserted on the dialog's own fields rather than the block's pixels. Two
-   * workers share this account, and an event another spec happens to create in
-   * the same hour splits the column into two — which moves the block sideways
-   * for reasons that have nothing to do with the drag.
-   */
-  const width = (await block.boundingBox())!.width + 2
-  await dragBy(page, block, width, 48)
-  await page.waitForTimeout(1500)
+  // Overlaps narrow the event block, not the day column.
+  await dragBy(page, block, await dayColumnWidth(page, startedOn), 48)
+  await expect
+    .poll(async () => (await serverEvent(title))?.['start'])
+    .toBe(`${nextDay(startedOn)}T${oneHourOn(startedAt)}:00`)
 
   // Survives a reload: it went to the server, not just to the screen.
   await page.reload()
@@ -858,12 +861,16 @@ test('drag an event to another time and day, then resize it', async ({ page }) =
     await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2 + (48 * i) / 6)
   }
   await page.mouse.up()
-  await page.waitForTimeout(1500)
-  const resized = (await reloaded.boundingBox())!
   // Loosely: the block under the pointer is drawn at hover scale, a percent
   // taller than what is stored.
-  expect(Math.abs(resized.height - box.height - 48)).toBeLessThan(3)
-  expect(Math.abs(resized.y - box.y)).toBeLessThan(3)
+  await expect
+    .poll(async () => {
+      const resized = await reloaded.boundingBox()
+      return resized
+        ? Math.max(Math.abs(resized.height - box.height - 48), Math.abs(resized.y - box.y))
+        : Number.POSITIVE_INFINITY
+    })
+    .toBeLessThan(3)
 
   await reloaded.click()
   await expect(page.getByLabel('Start', { exact: true })).toHaveValue(oneHourOn(startedAt))
@@ -1026,10 +1033,11 @@ test('drag a whole series onto another weekday', async ({ page }) => {
   // One column to the right, for every occurrence. The rule names the weekday
   // it repeats on, so "all events" has to rewrite that too — otherwise the
   // series goes on producing the old day and the drag appears to do nothing.
-  await dragBy(page, block, (await block.boundingBox())!.width + 2, 0)
-  await expect(page.getByRole('dialog')).toBeVisible()
-  await page.getByRole('button', { name: 'All events' }).click()
-  await page.waitForTimeout(1500)
+  await dragBy(page, block, await dayColumnWidth(page, startedOn), 0)
+  await page.getByRole('dialog').getByRole('button', { name: 'All events' }).click()
+  await expect
+    .poll(async () => String((await serverEvent(weekly))?.['start']))
+    .toMatch(new RegExp(`^${nextDay(startedOn)}T`))
 
   await page.reload()
   await page.getByRole('button', { name: 'Week', exact: true }).click()
@@ -1059,46 +1067,43 @@ test('drag an event to another day in the month grid, then undo', async ({ page 
   await login(page)
   await page.getByRole('link', { name: 'Calendar' }).first().click()
 
-  // A day well inside the month so the target cell exists in both directions.
+  // Pick two cells with room for a chip: the month grid shows at most three
+  // events per day, including birthdays and events left by preceding tests.
   const now = new Date()
-  const day = Math.min(20, Math.max(8, now.getDate()))
+  const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
+  const startOffset = (firstOfMonth.getDay() + 6) % 7
+  const cells = page.locator('.grid-rows-6 > div')
+  const cellFor = (day: number) => cells.nth(startOffset + day - 1)
+  await expect(cells).toHaveCount(42)
+  let day = 8
+  for (; day <= 20; day++) {
+    const sourceCount = await cellFor(day).getByRole('button').count()
+    const targetCount = await cellFor(day + 2)
+      .getByRole('button')
+      .count()
+    if (sourceCount < 3 && targetCount < 3) break
+  }
+  expect(day, 'two month cells with room for a new event').toBeLessThanOrEqual(20)
   const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
   await page.getByRole('button', { name: 'New event' }).click()
   await page.getByPlaceholder('Title').fill(title)
   await page.getByLabel('Date', { exact: true }).fill(iso)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
 
-  const chip = page
-    .locator('[data-testid="calendar-grid"]')
-    .getByRole('button', { name: new RegExp(title) })
-    .first()
+  const event = { name: new RegExp(title) }
+  const source = cellFor(day)
+  const target = cellFor(day + 2)
+  const chip = source.getByRole('button', event)
   await expect(chip).toBeVisible({ timeout: 15_000 })
-
-  // The grid starts on the Monday on/before the 1st, so the cell index is
-  // arithmetic rather than something to hunt for in the DOM.
-  const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
-  const startOffset = (firstOfMonth.getDay() + 6) % 7
-  const sourceIndex = startOffset + (day - 1)
-  const cells = page.locator('.grid-rows-6 > div')
-
-  await chip.dragTo(cells.nth(sourceIndex + 2))
-  await page.waitForTimeout(1500)
-
-  await chip.click()
-  const movedTo = await page.getByLabel('Date', { exact: true }).inputValue()
+  await chip.dragTo(target)
+  await target.getByRole('button', event).click()
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(nextDay(nextDay(iso)))
   await page.getByRole('button', { name: 'Cancel' }).click()
-  expect(movedTo).not.toBe(iso)
 
   // Undo puts it back.
   await page.getByRole('button', { name: 'Undo' }).click()
-  await page.waitForTimeout(1500)
-  await page
-    .locator('[data-testid="calendar-grid"]')
-    .getByRole('button', { name: new RegExp(title) })
-    .first()
-    .click()
-  const undone = await page.getByLabel('Date', { exact: true }).inputValue()
-  expect(undone).toBe(iso)
+  await chip.click()
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(iso)
 
   await page.getByRole('button', { name: 'Delete event' }).click()
 })

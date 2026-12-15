@@ -204,3 +204,16 @@ future days; see the last bullet of `gotchas-calendar.md`.
 
 `global-setup.ts` also removes calendars a test created and did not get to
 delete (a failed run stops before its own cleanup), keeping the default one.
+
+## Calendar drag tests need day geometry, not event geometry
+
+The December 14 CI traces showed the week drag moving about 70 px: the
+event's width under overlap, not the day column's width. The timed event
+reached the server one hour later on the same day; the series drag with no
+vertical movement did not change anything and never opened the scope dialog.
+Both tests now measure an hour slot and wait for the persisted move.
+
+The month test did not reach the drag at all. The trace showed the created
+event in `CalendarEvent/changes`, but the source day already had three visible
+chips. The test now chooses source and destination cells with room and checks
+the exact destination and the source after undo.
