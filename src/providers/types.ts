@@ -10,6 +10,7 @@ import type {
   Calendar,
   CalendarEvent,
   EventNotification,
+  ImportableEvent,
   ParticipationStatus,
 } from '../domain/calendar'
 import type { FileNode } from '../domain/file'
@@ -218,6 +219,13 @@ export interface CalendarProvider {
   syncEvents(sinceState?: string): Promise<SyncPage<CalendarEvent>>
   createEvent(event: CalendarEvent): Promise<{ id: string | null; failure: SetFailure | null }>
   updateEvent(event: CalendarEvent): Promise<SetFailure | null>
+  /** The events in an uploaded or attached .ics blob; null when it is not one. */
+  parseEvents(blobId: string): Promise<ImportableEvent[] | null>
+  /**
+   * Store them in a calendar in one request, without their attendees and
+   * without telling anyone. The results line up with the input.
+   */
+  importEvents(items: ImportableEvent[], calendarId: string): Promise<Array<SetFailure | null>>
   /** Answer an invitation and let the server notify the organizer. */
   rsvp(
     eventId: string,

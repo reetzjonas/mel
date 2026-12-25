@@ -77,6 +77,7 @@ export default defineConfig({
         '**/snooze.spec.ts',
         '**/read-receipts.spec.ts',
         '**/message-files.spec.ts',
+        '**/file-import.spec.ts',
         '**/notes.spec.ts',
         '**/settings-sync.spec.ts',
         '**/theme-editor.spec.ts',

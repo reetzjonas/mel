@@ -1,6 +1,6 @@
 import { useMailUi } from './store'
 import { lazy, Suspense, useEffect } from 'react'
-import type { EmailHeader } from '../../domain/email'
+import { isCalendarFile, type EmailHeader } from '../../domain/email'
 import { useContactsByEmail, useMailboxes } from './hooks'
 import type { ThreadSlot } from './conversations'
 import { MessageDetails } from './MessageDetails'
@@ -75,20 +75,10 @@ export function ReadingPane({
       ),
     )
 
-  /*
-   * An event travelling with the message. Senders label it inconsistently
-   * (application/ics, or text/calendar with no name at all), so the file
-   * extension counts as well — the card itself says so if the part turns out
-   * not to be readable.
-   */
+  // An event travelling with the message; the card says so if it cannot be read.
   const invitePart =
     body !== 'loading' && body
-      ? body.attachments.find(
-          (a) =>
-            a.blobId &&
-            (a.type.toLowerCase().startsWith('text/calendar') ||
-              (a.name ?? '').toLowerCase().endsWith('.ics')),
-        )
+      ? body.attachments.find((a) => a.blobId && isCalendarFile(a))
       : undefined
 
   return (

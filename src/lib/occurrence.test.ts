@@ -149,6 +149,15 @@ describe('seriesFromOccurrence', () => {
     expect(seriesFromOccurrence(series, rid, edited).recurrenceRule?.byDay).toEqual(['tu'])
   })
 
+  it('keeps which week of the month is meant when the weekday moves', () => {
+    const monthly = {
+      ...series,
+      recurrenceRule: { frequency: 'monthly' as const, byDay: ['2mo'] },
+    }
+    const edited = { ...occurrenceEvent(monthly, rid), start: '2026-10-13T10:00:00' }
+    expect(seriesFromOccurrence(monthly, rid, edited).recurrenceRule?.byDay).toEqual(['2tu'])
+  })
+
   it('keeps the rule’s days when only the time changed', () => {
     const edited = { ...occurrenceEvent(series, rid), start: '2026-10-12T16:00:00' }
     const next = seriesFromOccurrence(series, rid, edited)

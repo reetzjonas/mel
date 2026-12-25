@@ -47,8 +47,10 @@ export interface JmapCalendarEvent {
     interval?: number
     count?: number
     until?: string
-    byDay?: Array<{ day: string }>
+    byDay?: Array<{ day: string; nthOfPeriod?: number }>
     byMonthDay?: number[]
+    byMonth?: string[]
+    bySetPosition?: number[]
   } | null
   recurrenceOverrides?: Record<string, Record<string, unknown>> | null
   alerts?: Record<string, Record<string, unknown>> | null
@@ -230,8 +232,10 @@ export function toEvent(e: JmapCalendarEvent): CalendarEvent {
       interval: e.recurrenceRule.interval,
       count: e.recurrenceRule.count,
       until: e.recurrenceRule.until,
-      byDay: e.recurrenceRule.byDay?.map((d) => d.day),
+      byDay: e.recurrenceRule.byDay?.map((d) => `${d.nthOfPeriod ?? ''}${d.day}`),
       byMonthDay: e.recurrenceRule.byMonthDay,
+      byMonth: e.recurrenceRule.byMonth,
+      bySetPosition: e.recurrenceRule.bySetPosition,
     }
   }
   return {
@@ -294,8 +298,13 @@ export function fromEvent(ev: CalendarEvent): Record<string, unknown> {
           interval: ev.recurrenceRule.interval,
           count: ev.recurrenceRule.count,
           until: ev.recurrenceRule.until,
-          byDay: ev.recurrenceRule.byDay?.map((d) => ({ day: d })),
+          byDay: ev.recurrenceRule.byDay?.map((d) => {
+            const nth = parseInt(d, 10)
+            return { day: d.slice(-2), ...(nth ? { nthOfPeriod: nth } : {}) }
+          }),
           byMonthDay: ev.recurrenceRule.byMonthDay,
+          byMonth: ev.recurrenceRule.byMonth,
+          bySetPosition: ev.recurrenceRule.bySetPosition,
         }
       : undefined,
     // Explicitly null when there are none: leaving the property out would keep
@@ -349,6 +358,51 @@ export function createJmapCalendars(transport: Transport, accountId: string): Ca
       const created = s.result.created?.['e0']
       if (created) return { id: created.id, failure: null }
       return { id: null, failure: toSetFailure(s.result.notCreated?.['e0']) }
+    },
+
+    async parseEvents(blobId) {
+      const b = new Batch(transport, [...USING, Cap.calendarsParse])
+      const p = b.call<{ parsed?: Record<string, JmapCalendarEvent[]> | null }>(
+        'CalendarEvent/parse',
+        { accountId, blobIds: [blobId] },
+      )
+      await b.send()
+      const parsed = p.result.parsed?.[blobId]
+      if (!parsed) return null
+      return (
+        parsed
+          // Stalwart hands over the to-dos of the file as well.
+          .filter((e) => (e as { '@type'?: string })['@type'] === 'Event')
+          .map((e) => ({ event: toEvent(e), raw: { ...e } }))
+      )
+    },
+
+    async importEvents(items, calendarId) {
+      const create = Object.fromEntries(
+        items.map(({ raw }, i) => {
+          // What only a stored event has, and whom it would concern.
+          const {
+            id: _id,
+            baseEventId: _baseEventId,
+            isDraft: _isDraft,
+            isOrigin: _isOrigin,
+            participants: _participants,
+            organizerCalendarAddress: _organizer,
+            ...event
+          } = raw
+          return [`e${i}`, { ...event, calendarIds: { [calendarId]: true } }]
+        }),
+      )
+      const b = batch()
+      const s = b.call<SetResponse<{ id: string }>>('CalendarEvent/set', {
+        accountId,
+        sendSchedulingMessages: false,
+        create,
+      })
+      await b.send()
+      return items.map((_, i) =>
+        s.result.created?.[`e${i}`] ? null : toSetFailure(s.result.notCreated?.[`e${i}`]),
+      )
     },
 
     async updateEvent(event) {

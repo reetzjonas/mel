@@ -16,6 +16,7 @@ const caps = (over: Partial<AccountCapabilities> = {}): AccountCapabilities => (
   contacts: false,
   calendars: false,
   calendarCreate: false,
+  eventImport: false,
   sieve: false,
   vacation: false,
   files: false,

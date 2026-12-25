@@ -1,6 +1,7 @@
 import type { app as english } from '../en/app'
 
 export const app: Record<keyof typeof english, string> = {
+  'app.cannotOpenFile': 'mel kann diese Datei nicht öffnen',
   'app.mail': 'Mail',
   'app.calendar': 'Kalender',
   'app.contacts': 'Kontakte',

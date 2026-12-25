@@ -28,6 +28,13 @@ const DAYS: Record<string, Weekday> = {
   su: RRule.SU,
 }
 
+/** "mo", or "2mo" for the second one of the period. */
+function weekdayOf(code: string): Weekday | undefined {
+  const day = DAYS[code.slice(-2).toLowerCase()]
+  const nth = parseInt(code, 10)
+  return nth ? day?.nth(nth) : day
+}
+
 function localToFakeUtc(local: string): Date {
   // "2026-08-03T10:00:00" → Date holding that wall time as if it were UTC.
   return new Date(`${local}Z`)
@@ -111,8 +118,10 @@ export function expandOccurrences(
     interval: r.interval ?? 1,
     count: r.count ? Math.min(r.count, MAX_OCCURRENCES) : undefined,
     until: r.until ? localToFakeUtc(r.until) : undefined,
-    byweekday: r.byDay?.map((d) => DAYS[d.toLowerCase()]).filter((d): d is Weekday => !!d),
+    byweekday: r.byDay?.map(weekdayOf).filter((d): d is Weekday => !!d),
     bymonthday: r.byMonthDay,
+    bymonth: r.byMonth?.map(Number).filter((m) => m >= 1 && m <= 12),
+    bysetpos: r.bySetPosition,
     dtstart: localToFakeUtc(event.start),
   })
 

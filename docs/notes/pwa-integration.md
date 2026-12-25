@@ -25,10 +25,10 @@ Two shapes arrive here:
 
 `src/lib/mailto.ts`, not `new URL()` + `URLSearchParams`.
 
-RFC 6068 percent-encodes the query. `URLSearchParams` applies *form* encoding
+RFC 6068 percent-encodes the query. `URLSearchParams` applies _form_ encoding
 rules, where `+` means a space — so `mailto:?to=erika+news@example.com`, an
 ordinary plus-addressed recipient, would arrive as `erika news@example.com` and
-never send. Splitting on `,` also happens *before* decoding, so a
+never send. Splitting on `,` also happens _before_ decoding, so a
 percent-encoded comma stays inside the address it belongs to instead of tearing
 it in two.
 
@@ -60,16 +60,30 @@ handled: the person was shown the choice and made it, and dropping a download
 on them afterwards is not what they asked for.
 
 Sharing a contact or an event is not offered, because neither has a file to
-share yet — that needs vCard export (#7) and an iCalendar *writer*
-(`src/lib/icalendar.ts` reads only, for iMIP invitations).
+share yet — that needs vCard export (#7) and an iCalendar _writer_
+(`src/lib/icalendar.ts` and the server's parser only read).
 
-## Why there are no `file_handlers`
+## Opening files with mel
 
-Registering for `.eml`, `.ics` and `.vcf` (#80) is one manifest entry, but
-double-clicking such a file would then open mel and do nothing: importing them
-needs `Email/import` (#72), a vCard reader (#7) and an iCalendar reader beyond
-the invitation-shaped subset that exists. Claiming the file type before the
-handling exists is worse for the user than not claiming it.
+`file_handlers` in the manifest (#80) registers `.eml`, `.ics` and `.vcf`, so an
+installed mel is offered for them in the system's file manager. Chromium on the
+desktop only; elsewhere the entry is ignored.
+
+- **The file does not come through the URL.** The browser opens the handler's
+  `action` route and hands the files to `window.launchQueue`. `lib/fileLaunch.ts`
+  listens, `app/OpenedFiles.tsx` shows each file in the dialog its app already
+  has: the message viewer (`message-files.md`), the event import
+  (`calendar-import.md`), the vCard import. The route only decides which app is
+  behind the dialog.
+- **Several files are shown one after the other.** One the server has no feature
+  for is named in a snackbar instead.
+- **The browser holds a launch until someone listens**, so a file opened while
+  mel still asks for the passphrase or a sign-in waits for that.
+- **No `launch_handler`.** `focus-existing` would spare a second window, but it
+  applies to every launch: the browser would then stop navigating for `mailto:`
+  links and shortcuts, which rely on their URL.
+- The kind is read from the file's extension. File managers often pass an empty
+  type.
 
 ## Manifest labels are English
 

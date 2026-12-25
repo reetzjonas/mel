@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AddressBook } from '../../domain/contact'
 import { parseVCards, type ImportedCard, type VCardProblem } from '../../domain/vcard'
 import { t, tf } from '../../lib/i18n'
@@ -53,11 +53,14 @@ export function ImportDialog({
   accountId,
   books,
   initialBookId,
+  initialFile,
   onClose,
 }: {
   accountId: string
   books: AddressBook[]
   initialBookId: string
+  /** A file already chosen, by opening it with mel. */
+  initialFile?: File
   onClose: () => void
 }) {
   const [stage, setStage] = useState<Stage>({ step: 'choose' })
@@ -68,10 +71,13 @@ export function ImportDialog({
   useModal({ panel, initialFocus: file, onClose })
   const writable = books.filter((b) => b.mayWrite)
 
-  async function read(f: File) {
-    const { cards, problems } = parseVCards(await f.text())
-    setStage({ step: 'review', cards, problems })
+  async function read(f: File): Promise<Stage> {
+    return { step: 'review', ...parseVCards(await f.text()) }
   }
+
+  useEffect(() => {
+    if (initialFile) void read(initialFile).then(setStage)
+  }, [initialFile])
 
   async function run(cards: ImportedCard[], problems: VCardProblem[]) {
     if (!navigator.onLine)
@@ -120,7 +126,7 @@ export function ImportDialog({
                 className="block w-full text-sm"
                 onChange={(e) => {
                   const f = e.target.files?.[0]
-                  if (f) void read(f)
+                  if (f) void read(f).then(setStage)
                 }}
               />
             </label>

@@ -65,8 +65,8 @@ export function formOf(rule: RecurrenceRule | null, startDate: string): RepeatFo
 
 /**
  * The rule the controls describe. `base` is the event's existing rule: its
- * `byMonthDay` (and a `byDay` on a non-weekly rule, like "the second Tuesday")
- * has no control here and must survive an edit of something else, so it is kept
+ * `byMonthDay`, `byMonth` and `bySetPosition` (and a `byDay` on a non-weekly
+ * rule, like "the second Tuesday") have no control here and must survive an edit of something else, so they are kept
  * as long as the frequency is the one it was written for.
  */
 export function ruleOf(
@@ -82,6 +82,8 @@ export function ruleOf(
   } else if (base?.frequency === form.frequency) {
     if (base.byDay) rule.byDay = base.byDay
     if (base.byMonthDay) rule.byMonthDay = base.byMonthDay
+    if (base.byMonth) rule.byMonth = base.byMonth
+    if (base.bySetPosition) rule.bySetPosition = base.bySetPosition
   }
   if (form.end === 'count') rule.count = form.count
   // End of day, so the last day itself still gets its occurrence.

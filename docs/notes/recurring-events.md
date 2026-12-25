@@ -11,12 +11,12 @@ means it does not happen at all. The id stays the original start even after the
 occurrence has been moved elsewhere — it identifies which occurrence, not when
 it is.
 
-| Layer | Where |
-| --- | --- |
-| The patch format | `src/lib/occurrence.ts` |
-| Expansion | `src/lib/recurrence.ts` (`expandOccurrences`) |
-| Wire | `src/providers/jmap/calendars.ts` (`toOverrides`, `fromEvent`) |
-| The question | `src/features/calendar/ScopeDialog.tsx`, applied in `routes/calendar.tsx` |
+| Layer            | Where                                                                     |
+| ---------------- | ------------------------------------------------------------------------- |
+| The patch format | `src/lib/occurrence.ts`                                                   |
+| Expansion        | `src/lib/recurrence.ts` (`expandOccurrences`)                             |
+| Wire             | `src/providers/jmap/calendars.ts` (`toOverrides`, `fromEvent`)            |
+| The question     | `src/features/calendar/ScopeDialog.tsx`, applied in `routes/calendar.tsx` |
 
 ## A patch is an open map, not a typed object
 
@@ -100,3 +100,14 @@ instead of appearing to have no overrides (the trap written up at the top of
   the next week's occurrence still where it was, after a reload; and a whole
   series dragged onto another weekday, which is the case that needs the `byDay`
   rewrite.
+
+## Rules beyond "every Monday"
+
+`byDay` codes carry the week they mean: `2mo` is the second Monday, `-1fr` the
+last Friday (JSCalendar's `nthOfPeriod`). `byMonth` and `bySetPosition` are kept
+as well ("fourth Thursday in November", "last working day"). They have no
+control in the dialog; `ruleOf` carries them through an edit of anything else.
+
+They used to be dropped on reading. A "second Monday" series was then shown on
+every Monday, and editing it wrote that back to the server. Cached rows are
+fetched again (`MODEL_VERSION`).

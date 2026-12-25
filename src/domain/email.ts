@@ -82,6 +82,11 @@ export function isMessageFile(part: { type: string; name: string | null }): bool
   return part.type.toLowerCase() === 'message/rfc822' || /\.eml$/i.test(part.name ?? '')
 }
 
+/** An .ics part. Senders label it inconsistently, so the ending counts as well. */
+export function isCalendarFile(part: { type: string; name: string | null }): boolean {
+  return /^text\/calendar\b/i.test(part.type) || /\.ics$/i.test(part.name ?? '')
+}
+
 export interface Thread {
   id: string
   emailIds: string[]

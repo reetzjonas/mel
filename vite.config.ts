@@ -70,8 +70,8 @@ export default defineConfig(({ mode }) => {
             },
           ],
           /*
-           * The three ways the rest of the system can reach into mel once it
-           * is installed. All of them land on /compose or an app route, which
+           * The ways the rest of the system can reach into mel once it is
+           * installed. All of them land on /compose or an app route, which
            * are in scope because start_url is the origin root.
            *
            * The labels are English and stay that way: a manifest is one static
@@ -79,6 +79,13 @@ export default defineConfig(({ mode }) => {
            * translations src/lib/i18n.ts picks from at runtime.
            */
           protocol_handlers: [{ protocol: 'mailto', url: '/compose?mailto=%s' }],
+          // The files themselves arrive through window.launchQueue, see
+          // src/lib/fileLaunch.ts; the route is only the app behind the dialog.
+          file_handlers: [
+            { action: '/mail', accept: { 'message/rfc822': ['.eml'] } },
+            { action: '/calendar', accept: { 'text/calendar': ['.ics'] } },
+            { action: '/contacts', accept: { 'text/vcard': ['.vcf', '.vcard'] } },
+          ],
           share_target: {
             action: '/compose',
             method: 'GET',

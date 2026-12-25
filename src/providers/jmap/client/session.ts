@@ -195,6 +195,7 @@ export function capabilitiesFor(
       has(Cap.calendars) &&
       (acc?.accountCapabilities[Cap.calendars] as { mayCreateCalendar?: boolean } | undefined)
         ?.mayCreateCalendar !== false,
+    eventImport: has(Cap.calendars) && has(Cap.calendarsParse),
     sieve: has(Cap.sieve),
     vacation: has(Cap.vacation),
     files: has(Cap.filenode),

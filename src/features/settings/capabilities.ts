@@ -70,6 +70,12 @@ export function capabilityRows(caps: AccountCapabilities): CapabilityRow[] {
       gate: caps.calendarCreate ? undefined : 'caps.gate.calendarCreate',
     },
     {
+      id: 'eventImport',
+      label: 'caps.eventImport',
+      state: caps.eventImport ? 'yes' : 'no',
+      gate: caps.eventImport ? undefined : 'caps.gate.eventImport',
+    },
+    {
       id: 'vacation',
       label: 'caps.vacation',
       state: caps.vacation ? 'yes' : 'no',
