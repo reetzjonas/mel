@@ -187,6 +187,7 @@ export function capabilitiesFor(
     mail: has(Cap.mail),
     submission: has(Cap.submission),
     maxSendDelay: maxSendDelay(acc?.accountCapabilities[Cap.submission]),
+    readReceipts: has(Cap.mdn),
     contacts: has(Cap.contacts),
     calendars: has(Cap.calendars),
     // Only an explicit false forbids it: a server that omits the flag is asked, and refuses if it must.

@@ -70,6 +70,16 @@ export const mail = {
   'mail.snoozedHint':
     'Comes back to the inbox as unread, as soon as mel is open at or after that time.',
   'mail.unsnooze': 'Bring back now',
+  'receipt.request': 'Request a read receipt',
+  'receipt.asked': '{address} would like a read receipt',
+  'receipt.hint': 'It confirms your address and tells them when you opened this message.',
+  'receipt.send': 'Send receipt',
+  'receipt.decline': 'Do not send',
+  'receipt.sent': 'Read receipt sent',
+  'receipt.failed': 'The read receipt could not be sent',
+  'receipt.subject': 'Read: {subject}',
+  'receipt.text':
+    'Your message “{subject}” was opened. This does not say that it was read or understood.',
   'mail.scheduled': 'Scheduled',
   'mail.scheduledFor': 'Goes out {when}',
   'mail.scheduledHint':

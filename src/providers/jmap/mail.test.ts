@@ -976,6 +976,46 @@ describe('the addresses a message can be sent from', () => {
   })
 })
 
+describe('read receipts', () => {
+  const receipt = { emailId: 'e1', identityId: 'i1', subject: 'Read: x', text: 'Opened.' }
+
+  it('is reported as the reader’s own act, and the message marked as answered', async () => {
+    const { mail, sent } = serverAnswering({ 'MDN/send': { sent: { m: {} } } })
+    await expect(mail.sendReadReceipt(receipt)).resolves.toBeNull()
+    expect(sent[0]![1]).toMatchObject({
+      identityId: 'i1',
+      send: {
+        m: {
+          forEmailId: 'e1',
+          disposition: {
+            actionMode: 'manual-action',
+            sendingMode: 'mdn-sent-manually',
+            type: 'displayed',
+          },
+        },
+      },
+      onSuccessUpdateEmail: { '#m': { 'keywords/$mdnsent': true } },
+    })
+  })
+
+  it('is no failure when another client has sent it already', async () => {
+    const answered = (type: string) =>
+      serverAnswering({ 'MDN/send': { notSent: { m: { type } } } }).mail.sendReadReceipt(receipt)
+    await expect(answered('mdnAlreadySent')).resolves.toBeNull()
+    await expect(answered('forbidden')).resolves.toMatchObject({ type: 'forbidden' })
+  })
+
+  it('is asked for in the name of the sender, and only when wanted', async () => {
+    const { mail, sent } = serverAnswering({ 'Email/set': { created: { draft: { id: 'd' } } } })
+    const header = 'header:Disposition-Notification-To:asAddresses'
+    await mail.saveDraft({ ...outgoing, requestReceipt: true }, 'mb-drafts', null)
+    await mail.saveDraft(outgoing, 'mb-drafts', null)
+    const drafts = sent.map(([, a]) => (a['create'] as { draft: Record<string, unknown> }).draft)
+    expect(drafts[0]![header]).toEqual([outgoing.from])
+    expect(drafts[1]).not.toHaveProperty(header)
+  })
+})
+
 describe('a message to be sent later', () => {
   const boxes = { drafts: 'mb-drafts', sent: 'mb-sent' }
   const at = '2026-12-28T07:00:00.000Z'

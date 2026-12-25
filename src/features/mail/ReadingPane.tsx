@@ -12,6 +12,7 @@ import { useConversation } from './readingPane/useConversation'
 import { useMessageBody } from './readingPane/useMessageBody'
 import { AutocryptNotice } from './AutocryptNotice'
 import { DeliveryNotice } from './DeliveryNotice'
+import { ReceiptNotice } from './ReceiptNotice'
 import { ScheduledNotice } from './ScheduledNotice'
 import { SecureNotice } from './SecureNotice'
 import { SnoozeNotice } from './SnoozeNotice'
@@ -126,6 +127,9 @@ export function ReadingPane({
         )}
         {body !== 'loading' && body?.autocrypt && (
           <AutocryptNotice accountId={accountId} email={expanded} body={body} ownEmail={ownEmail} />
+        )}
+        {body !== 'loading' && body && !inJunk && (
+          <ReceiptNotice accountId={accountId} email={expanded} body={body} ownEmail={ownEmail} />
         )}
         {invitePart && (
           // No fallback: the card appears when it has something to say, rather

@@ -151,6 +151,7 @@ export function useDraftAutosave({
     form.subject,
     editRevision,
     form.identityId,
+    form.requestReceipt,
     identity,
     accountId,
     editor,

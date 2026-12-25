@@ -12,6 +12,7 @@ const caps = (over: Partial<AccountCapabilities> = {}): AccountCapabilities => (
   mail: true,
   submission: true,
   maxSendDelay: 0,
+  readReceipts: false,
   contacts: false,
   calendars: false,
   calendarCreate: false,

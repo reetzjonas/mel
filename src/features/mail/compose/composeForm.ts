@@ -21,6 +21,8 @@ export interface ComposeForm {
   subject: string
   /** What the user asked for, even when the needed key is unavailable. */
   secure: SecureOptions
+  /** Ask the recipients for a read receipt. */
+  requestReceipt: boolean
   /** Files beside the text. */
   attachments: OutgoingAttachment[]
   /*
@@ -40,6 +42,7 @@ export type ComposeAction =
   | { type: 'showCc' }
   | { type: 'showBcc' }
   | { type: 'secure'; value: SecureOptions }
+  | { type: 'requestReceipt'; value: boolean }
   | { type: 'addAttachments'; attachments: OutgoingAttachment[] }
   | { type: 'removeAttachment'; index: number }
   | { type: 'addInlineImages'; images: OutgoingAttachment[] }
@@ -59,6 +62,7 @@ export function initialComposeForm(init: ComposeInit): ComposeForm {
     subject: init.subject ?? '',
     // A reply to an encrypted message starts out encrypted.
     secure: { protocol: init.encrypt, encrypt: Boolean(init.encrypt), sign: Boolean(init.encrypt) },
+    requestReceipt: init.requestReceipt ?? false,
     attachments: init.attachments ?? [],
     inlineImages: init.inlineImages ?? [],
   }
@@ -76,6 +80,8 @@ export function composeFormReducer(form: ComposeForm, action: ComposeAction): Co
       return { ...form, showBcc: true }
     case 'secure':
       return { ...form, secure: action.value }
+    case 'requestReceipt':
+      return { ...form, requestReceipt: action.value }
     case 'addAttachments':
       return { ...form, attachments: [...form.attachments, ...action.attachments] }
     case 'removeAttachment':
@@ -115,6 +121,7 @@ export interface OutgoingFields {
   attachments: OutgoingAttachment[]
   inReplyTo?: string[]
   references?: string[]
+  requestReceipt?: boolean
 }
 
 /**
@@ -137,6 +144,7 @@ export function toOutgoingEmail(
     attachments: [...form.attachments, ...stillReferenced(content.html, form.inlineImages)],
     inReplyTo: thread.inReplyTo,
     references: thread.references,
+    requestReceipt: form.requestReceipt,
   }
 }
 

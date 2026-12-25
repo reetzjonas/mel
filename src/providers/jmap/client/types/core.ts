@@ -8,6 +8,7 @@ export const Cap = {
   contacts: 'urn:ietf:params:jmap:contacts',
   calendars: 'urn:ietf:params:jmap:calendars',
   sieve: 'urn:ietf:params:jmap:sieve',
+  mdn: 'urn:ietf:params:jmap:mdn',
   blob: 'urn:ietf:params:jmap:blob',
   quota: 'urn:ietf:params:jmap:quota',
   filenode: 'urn:ietf:params:jmap:filenode',

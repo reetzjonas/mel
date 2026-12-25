@@ -68,6 +68,12 @@ export function useMaxSendDelay(): number {
   return accounts?.[0]?.capabilities.maxSendDelay ?? 0
 }
 
+/** Whether the server sends read receipts, which is what asks the reader about one. */
+export function useCanSendReceipts(): boolean {
+  const accounts = useAccounts()
+  return accounts?.[0]?.capabilities.readReceipts ?? false
+}
+
 /** Whether the server takes filter rules, which is what offers them anywhere. */
 export function useCanFilter(): boolean {
   const accounts = useAccounts()

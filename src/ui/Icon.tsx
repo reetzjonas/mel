@@ -59,6 +59,7 @@ const paths: Record<string, string> = {
   plus: 'M5 12h14M12 5v14',
   clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-16v6l4 2',
   snooze: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM5 3 2 6m20 0-3-3M9.5 10h5l-5 6h5',
+  receipt: 'M18 6 7 17l-5-5m20-2-7.5 7.5L13 16',
   bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
   chevronDown: 'm6 9 6 6 6-6',
   sort: 'm3 6h18M6 12h12m3 6H9',
