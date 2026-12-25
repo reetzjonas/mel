@@ -33,27 +33,77 @@ React 19 + TypeScript + Vite, Tailwind, TanStack Router, Dexie.
 
 ## What it does
 
-- **Mail** — delta sync, offline outbox with undo, compose with attachments and
-  threading, sender identities with signatures, send later, snooze, read
-  receipts, `.eml` import, Fastmail-style search, swipe actions, a per-sender
-  allow list for remote images, keyboard shortcuts, bulk actions, folder
-  management
-- **Calendar** — month/week/day views, drag to move or resize an event,
-  recurring events across DST (a single occurrence editable on its own),
-  multiple calendars, birthdays as a calendar of their own, `.ics` import,
-  invitations and RSVP over iTIP
-- **Contacts** — RFC 9610 contact cards with photos, birthdays and PGP public
-  keys, autocomplete while composing
-- **Files** — browse, upload and preview files on the server (JMAP FileNode),
-  bulk move/delete, a folder or selection as one zip download
-- **Notes** — a live Markdown editor, checklists and pictures included; a note
-  is a plain `.md` file, readable in any other client
-- **Across the board** — shift-click multi-select (Mail, Contacts, Files,
-  Notes) and a shared search box (all five, Calendar's a sidebar "Upcoming"
-  list); encryption at rest (Argon2id → AES-GCM), Web Push without a backend
-  (RFC 9749), no third-party requests unless you ask for one
+**Mail**
+
+- Conversations, Fastmail-style search, folders, bulk and swipe actions,
+  keyboard shortcuts (`?` lists them)
+- Compose with attachments, inline images, autosaved drafts and ten seconds to
+  undo a send. Send later is held by the server, so mel can be closed
+- Several sender identities, each with its own signature and reply address
+- Snooze (mel has to be running to bring a message back), read receipts (always
+  asked, never automatic), and a warning on sent mail the server refused
+- Filter rules that run on the server (Sieve), with a form or as a script, and
+  a vacation response
+- `.eml` files open as messages and import into any folder
+
+**Calendar**
+
+- Month, week and day views; drag to move or resize, with undo
+- Recurring events, editable as a whole or one occurrence at a time
+- Invitations and replies over iTIP, attachments, video call links, reminders
+  while mel is running
+- `.ics` import, several calendars, and birthdays as a calendar of their own
+
+**Contacts**
+
+- Address books, groups, photos, birthdays and encryption keys on the card
+- vCard import and export, and a search for duplicates to merge
+
+**Files and notes**
+
+- Browse, upload, preview, move and share out files; a folder or selection
+  downloads as one zip
+- Notes in a live Markdown editor with checklists and pictures. A note is a
+  plain `.md` file, readable in any other client
+
+**Privacy and security**
+
+- OpenPGP and S/MIME: read, sign and encrypt, with key lookup (WKD) and
+  Autocrypt
+- Everything stored on the device can be encrypted behind a passphrase
+  (Argon2id, AES-GCM)
+- Remote images are blocked until you allow a sender, and nothing is requested
+  from a third party unless you ask for it
+
+**As an app**
+
+- Works offline: changes are queued and sent once there is a connection, and
+  the queue can be looked at. Only changes in Files need one right away
+- Web Push without a backend (RFC 9749), unread count on the icon, `mailto:`
+  links, the system's share menu, and `.eml`, `.ics` and `.vcf` files opened
+  from the file manager. What of this is available depends on the browser
+- English and German, light and dark, colours to your taste. These settings
+  follow you to other devices through your own server
 
 <table>
+  <tr>
+    <td width="50%">
+      <a href="docs/media/screenshot-compose-light.png">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/media/screenshot-compose-dark.png">
+          <img src="docs/media/screenshot-compose-light.png" alt="A new message with a list and the sender's signature" width="100%">
+        </picture>
+      </a>
+    </td>
+    <td width="50%">
+      <a href="docs/media/screenshot-invitation-light.png">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/media/screenshot-invitation-dark.png">
+          <img src="docs/media/screenshot-invitation-light.png" alt="An invitation in the reading pane, offering to add the event to a calendar" width="100%">
+        </picture>
+      </a>
+    </td>
+  </tr>
   <tr>
     <td width="50%">
       <a href="docs/media/screenshot-calendar-light.png">
@@ -67,20 +117,12 @@ React 19 + TypeScript + Vite, Tailwind, TanStack Router, Dexie.
       <a href="docs/media/screenshot-contacts-light.png">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="docs/media/screenshot-contacts-dark.png">
-          <img src="docs/media/screenshot-contacts-light.png" alt="A contact card open beside the contact list" width="100%">
+          <img src="docs/media/screenshot-contacts-light.png" alt="A contact card open beside the contact list, with address books and groups in the sidebar" width="100%">
         </picture>
       </a>
     </td>
   </tr>
   <tr>
-    <td width="50%">
-      <a href="docs/media/screenshot-invitation-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="docs/media/screenshot-invitation-dark.png">
-          <img src="docs/media/screenshot-invitation-light.png" alt="An invitation in the reading pane, offering to add the event to a calendar" width="100%">
-        </picture>
-      </a>
-    </td>
     <td width="50%">
       <a href="docs/media/screenshot-files-light.png">
         <picture>
@@ -89,8 +131,6 @@ React 19 + TypeScript + Vite, Tailwind, TanStack Router, Dexie.
         </picture>
       </a>
     </td>
-  </tr>
-  <tr>
     <td width="50%">
       <a href="docs/media/screenshot-notes-light.png">
         <picture>
@@ -101,6 +141,14 @@ React 19 + TypeScript + Vite, Tailwind, TanStack Router, Dexie.
     </td>
   </tr>
 </table>
+
+## Which servers it works with
+
+mel is developed and tested against [Stalwart](https://stalw.art) 1.2.4, where
+everything above is available. It asks any server what it offers and hides the
+rest; **Settings → Account** lists what yours supports and what is missing
+because of it. Mail also works with Fastmail and an API token. Calendars do not,
+as Fastmail offers none over JMAP.
 
 ## Deploying it
 
@@ -114,7 +162,7 @@ docker run -p 8081:8080 ghcr.io/reetzjonas/mel:latest
 non-root user on port 8080 and needs no writable volumes beyond scratch space
 for nginx.
 
-Two requirements are easy to miss:
+Three requirements are easy to miss:
 
 1. **Serve it over HTTPS.** Service workers, notifications and Web Crypto are
    only available in a secure context.
@@ -131,21 +179,37 @@ Two requirements are easy to miss:
      is unreachable, not why.
    - **Same origin**: serve mel and JMAP from one host and CORS never enters
      into it. Then the proxy in front has to route the mail server's paths —
-     `/jmap`, `/.well-known/jmap`, and `/dav` if you use CalDAV — to the mail
-     server _before_ they reach mel, because mel's SPA fallback answers any
-     unknown path with `index.html` and would otherwise shadow them:
+     `/jmap`, `/.well-known`, the two sign-in paths below, and `/dav` if you use
+     CalDAV — to the mail server _before_ they reach mel, because mel's SPA
+     fallback answers any unknown path with `index.html` and would otherwise
+     shadow them:
 
      ```nginx
      location /jmap        { proxy_pass https://mail.example.com; }
      location /.well-known { proxy_pass https://mail.example.com; }
+     location = /api/auth  { proxy_pass https://mail.example.com; }
+     location /auth/       { proxy_pass https://mail.example.com; }
      ```
 
-Signing in needs an email address and a password. mel derives the server from
-the address by trying the conventional hosts (`mail.`, the apex, `jmap.`,
-`imap.`); if none answer, it offers a DNS-over-HTTPS lookup of the
-`_jmap._tcp` SRV record, and a field to type the server in by hand. The DNS
-lookup is never performed on its own, because it discloses your mail domain to
-a third-party resolver.
+3. **Forward the sign-in paths** if a proxy sits in front of Stalwart, on the
+   same origin or not: `/api/auth`, `/auth/` and
+   `/.well-known/oauth-authorization-server`. Without them mel falls back to
+   sending the password, and accounts with a one-time code cannot sign in.
+   Forward `/api/auth` exactly, since the management API is under `/api/` too.
+
+### Signing in
+
+Signing in takes an email address and a password, plus the one-time code if the
+account has one. Where the server offers it, as Stalwart does, mel trades the
+password for a token and stores only that. An API token works as well, and so
+does the server's own sign-in page (OAuth), once mel is registered there as a
+client; [the token login note](docs/notes/token-login.md) has the details.
+
+mel derives the server from the address by trying the conventional hosts
+(`mail.`, the apex, `jmap.`, `imap.`). If none answer, it offers a
+DNS-over-HTTPS lookup of the `_jmap._tcp` SRV record, and a field to type the
+server in by hand. The DNS lookup is never performed on its own, because it
+discloses your mail domain to a third-party resolver.
 
 ## Development
 
@@ -167,6 +231,7 @@ Development accounts on the local Stalwart (`http://localhost:8080`):
 | -------- | ----------------------------------------------------- |
 | alice    | `alice@localhost` / `korrekt-pferd-batterie-alice`    |
 | bob      | `bob@localhost` / `korrekt-pferd-batterie-bob`        |
+| carol    | with a one-time code; see the seed script's output    |
 | Admin UI | `admin@localhost` / see `docker/stalwart/.admin-pass` |
 
 Inject a test message:
@@ -182,6 +247,7 @@ The EHLO name in the URL path has to contain a dot, or Stalwart answers 550.
 
 ```sh
 npm test                # Vitest (unit)
+npm run lint            # oxlint, including the layer boundaries
 npm run test:e2e        # Playwright (desktop + mobile, expects Stalwart running)
 npm run build           # vite build + tsc typecheck
 ```
@@ -191,6 +257,14 @@ CI tests the container image it is about to publish:
 
 ```sh
 MEL_E2E_BASE_URL=http://localhost:8081 npm run test:e2e
+```
+
+The screenshots above, and those in the install dialog, are taken by a script
+that creates its own demo data and removes it again. Run it after a visible
+change, with Stalwart on port 8080 and the app running:
+
+```sh
+npm run screenshot:readme
 ```
 
 ## Resetting Stalwart
@@ -230,7 +304,11 @@ development convenience only; a deployed instance needs the real thing.
 - `src/storage/` — Dexie schema; every row carries its contents in a
   `plain`/`enc` envelope, so index columns stay readable while payloads can be
   encrypted
+- `src/services/` — what the UI calls to read and change things
 - `src/features/` — mail, calendar, contacts, files, notes and settings UI
+
+`docs/notes/` explains the reasoning behind each feature, and what was learned
+about the servers along the way.
 
 ## License
 
