@@ -365,6 +365,9 @@ option {
   color: var(--mel-accent);
   text-decoration: underline;
 }
+.ProseMirror [data-mel-signature] {
+  margin: 1em 0;
+}
 /* Pictures in the text (composeImage.ts): never wider than the window. */
 .ProseMirror .compose-inline-image {
   display: inline-block;

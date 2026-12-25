@@ -2,7 +2,7 @@ import type { Account, AccountCapabilities, Credentials } from '../domain/accoun
 import type { AddressBook, Contact } from '../domain/contact'
 import type { EmailBody, EmailHeader, MailFilter } from '../domain/email'
 import type { MessageMetadata } from '../domain/messageMetadata'
-import type { Identity, OutgoingEmail } from '../domain/identity'
+import type { Identity, IdentityEdit, OutgoingEmail } from '../domain/identity'
 import type { Mailbox } from '../domain/mailbox'
 import type { Submission } from '../domain/submission'
 import type { SearchQuery } from '../domain/search'
@@ -135,6 +135,8 @@ export interface MailProvider {
   ): Promise<{ ids: string[]; total: number }>
   editMailbox(edit: MailboxEdit): Promise<{ id: string | null; failure: SetFailure | null }>
   identities(): Promise<Identity[]>
+  saveIdentity(edit: IdentityEdit): Promise<SetFailure | null>
+  destroyIdentity(id: string): Promise<SetFailure | null>
   uploadBlob(data: Blob | ArrayBuffer, type: string): Promise<{ blobId: string; size: number }>
   /** Create the message and submit it in one request (moves it to Sent). */
   sendEmail(mail: OutgoingEmail, mailboxIds: { drafts: string; sent: string }): Promise<void>

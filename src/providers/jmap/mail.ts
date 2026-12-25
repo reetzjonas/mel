@@ -144,7 +144,7 @@ export function outgoingBody(mail: {
   }
 }
 
-/** JSON Email object for a draft (text/html bodies, no submission). */
+/** JSON Email object for a new message, which starts out as a draft either way. */
 function buildDraftObject(
   mail: import('../../domain/identity').OutgoingEmail,
   draftsMailboxId: string,
@@ -153,6 +153,7 @@ function buildDraftObject(
     mailboxIds: { [draftsMailboxId]: true },
     keywords: { $seen: true, $draft: true },
     from: [mail.from],
+    replyTo: mail.replyTo?.length ? mail.replyTo : undefined,
     to: mail.to.length ? mail.to : undefined,
     cc: mail.cc.length ? mail.cc : undefined,
     bcc: mail.bcc.length ? mail.bcc : undefined,
@@ -408,16 +409,45 @@ export function createJmapMail(
 
     async identities() {
       const b = new Batch(transport, USING_SUBMIT)
-      const g = b.call<
-        GetResponse<{ id: string; name: string; email: string; replyTo: Identity['replyTo'] }>
-      >('Identity/get', { accountId, ids: null })
+      const g = b.call<GetResponse<Partial<Identity> & Pick<Identity, 'id' | 'email'>>>(
+        'Identity/get',
+        { accountId, ids: null },
+      )
       await b.send()
       return g.result.list.map((i) => ({
         id: i.id,
         name: i.name ?? '',
         email: i.email,
         replyTo: i.replyTo ?? null,
+        textSignature: i.textSignature ?? '',
+        htmlSignature: i.htmlSignature ?? '',
+        mayDelete: i.mayDelete ?? true,
       }))
+    },
+
+    async saveIdentity({ id, name, email, replyTo, signature }) {
+      const fields = {
+        name,
+        replyTo: replyTo?.length ? replyTo : null,
+        ...(signature ? { textSignature: signature.text, htmlSignature: signature.html } : {}),
+      }
+      const b = new Batch(transport, USING_SUBMIT)
+      const s = b.call<SetResponse<unknown>>('Identity/set', {
+        accountId,
+        ...(id ? { update: { [id]: fields } } : { create: { i0: { ...fields, email } } }),
+      })
+      await b.send()
+      const r = s.result
+      const err = id ? r.notUpdated?.[id] : r.notCreated?.['i0']
+      return err ? toSetFailure(err, PERMANENT) : null
+    },
+
+    async destroyIdentity(id) {
+      const b = new Batch(transport, USING_SUBMIT)
+      const s = b.call<SetResponse<unknown>>('Identity/set', { accountId, destroy: [id] })
+      await b.send()
+      const err = s.result.notDestroyed?.[id]
+      return err ? toSetFailure(err, PERMANENT) : null
     },
 
     async uploadBlob(data, type) {
@@ -444,15 +474,7 @@ export function createJmapMail(
 
     async sendEmail(mail, mailboxIds) {
       const create: Record<string, unknown> = {
-        mailboxIds: { [mailboxIds.drafts]: true },
-        keywords: { $seen: true, $draft: true },
-        from: [mail.from],
-        to: mail.to.length ? mail.to : undefined,
-        cc: mail.cc.length ? mail.cc : undefined,
-        bcc: mail.bcc.length ? mail.bcc : undefined,
-        subject: mail.subject,
-        inReplyTo: mail.inReplyTo ?? undefined,
-        references: mail.references ?? undefined,
+        ...buildDraftObject(mail, mailboxIds.drafts),
         /*
          * asRaw, with the key cut by spaces rather than line breaks: Stalwart
          * folds a long raw value at its spaces, but turns line breaks of our
@@ -462,7 +484,6 @@ export function createJmapMail(
         ...(mail.autocrypt
           ? { 'header:Autocrypt:asRaw': autocryptValue(mail.from.email, mail.autocrypt, ' ') }
           : {}),
-        ...outgoingBody(mail),
       }
       const b = new Batch(transport, USING_SUBMIT)
       const setCall = b.call<SetResponse<JmapEmail>>('Email/set', {

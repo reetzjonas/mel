@@ -10,6 +10,7 @@ import { t, type MsgKey } from '../../lib/i18n'
 import { DialogHeader } from '../../ui/DialogHeader'
 import { overlayPanelClass, scrimClass } from '../../ui/styles'
 import { useMobileViewport, useModal } from '../../ui/useModal'
+import { IdentitySetting } from './IdentitySetting'
 import { OutboxQueue } from './OutboxQueue'
 import { PgpKeySetting } from './PgpKeySetting'
 import { ServerEncryptionSetting } from './ServerEncryptionSetting'
@@ -262,6 +263,11 @@ export function SettingsDialog({
 
             {active === 'mail' && (
               <>
+                {account?.capabilities.submission && (
+                  <Section title={t('identity.section')}>
+                    <IdentitySetting accountId={account.id} />
+                  </Section>
+                )}
                 <Section title={t('settings.conversations')}>
                   <ConversationSetting accountId={account?.id} />
                 </Section>

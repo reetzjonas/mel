@@ -219,6 +219,7 @@ export function mailDate(d: Date): string {
 
 export interface MessageHeaders {
   from: EmailAddress
+  replyTo?: EmailAddress[] | null
   to: EmailAddress[]
   cc: EmailAddress[]
   subject: string
@@ -237,10 +238,12 @@ export interface MessageHeaders {
  */
 export function message(h: MessageHeaders, entity: string): string {
   const ids = (list: string[]) => list.map((id) => `<${id}>`).join(' ')
+  const addresses = (list: EmailAddress[]) => list.map(formatAddress).join(`,${CRLF} `)
   const lines = [
     `From: ${formatAddress(h.from)}`,
-    ...(h.to.length ? [`To: ${h.to.map(formatAddress).join(`,${CRLF} `)}`] : []),
-    ...(h.cc.length ? [`Cc: ${h.cc.map(formatAddress).join(`,${CRLF} `)}`] : []),
+    ...(h.replyTo?.length ? [`Reply-To: ${addresses(h.replyTo)}`] : []),
+    ...(h.to.length ? [`To: ${addresses(h.to)}`] : []),
+    ...(h.cc.length ? [`Cc: ${addresses(h.cc)}`] : []),
     `Subject: ${encodeWords(h.subject)}`,
     `Date: ${mailDate(h.date)}`,
     `Message-ID: <${h.messageId}>`,

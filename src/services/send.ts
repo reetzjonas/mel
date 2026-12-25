@@ -16,17 +16,6 @@ import { ownAutocryptKeydata } from './autocrypt'
 
 const UNDO_SEND_MS = 10_000
 
-const identityCache = new Map<string, Identity[]>()
-
-export async function getIdentities(accountId: string): Promise<Identity[]> {
-  const cached = identityCache.get(accountId)
-  if (cached) return cached
-  const conn = await connectionFor(accountId)
-  const list = conn.mail ? await conn.mail.identities() : []
-  identityCache.set(accountId, list)
-  return list
-}
-
 /**
  * Store the file locally; upload happens at send time (works offline). With a
  * `cid` it is a picture drawn inside the text rather than a file beside it.
@@ -86,6 +75,7 @@ export async function sendMail(
   const mail: OutgoingEmail = {
     identityId: identity.id,
     from: { name: identity.name || null, email: identity.email },
+    replyTo: identity.replyTo,
     to: fields.to,
     cc: fields.cc,
     bcc: fields.bcc,
@@ -221,6 +211,7 @@ export async function saveDraft(
   const mail: OutgoingEmail = {
     identityId: identity.id,
     from: { name: identity.name || null, email: identity.email },
+    replyTo: identity.replyTo,
     to: fields.to,
     cc: fields.cc,
     bcc: fields.bcc,
@@ -333,6 +324,7 @@ function draftBodyHtml(body: EmailBody | null): string {
  */
 export function buildDraftInit(header: EmailHeader, body: EmailBody | null): ComposeInit {
   return {
+    from: header.from[0],
     to: header.to,
     cc: header.cc,
     // Bcc is not part of a delivered message and therefore not in the header;

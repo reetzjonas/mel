@@ -4,6 +4,8 @@ import type { SecureProtocol } from './secureMail'
 
 /** What a compose window starts out with. */
 export interface ComposeInit {
+  /** Who a reopened draft was being sent as; without it the first identity is used. */
+  from?: EmailAddress
   to?: EmailAddress[]
   cc?: EmailAddress[]
   bcc?: EmailAddress[]

@@ -72,6 +72,7 @@ export default defineConfig({
         '**/threads.spec.ts',
         '**/navigation.spec.ts',
         '**/compose.spec.ts',
+        '**/identities.spec.ts',
         '**/notes.spec.ts',
         '**/settings-sync.spec.ts',
         '**/theme-editor.spec.ts',

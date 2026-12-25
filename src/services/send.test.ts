@@ -18,7 +18,6 @@ vi.mock('../sync/outbox', () => ({
   },
 }))
 
-const identities = vi.fn(async () => [{ id: 'i1', email: 'alice@example.test' }] as unknown[])
 const saveDraftOnServer = vi.fn(async (..._a: unknown[]) => 'new-draft' as string | null)
 let mailProvider: unknown
 vi.mock('../sync/connections', () => ({
@@ -38,7 +37,6 @@ const {
   buildDraftInit,
   buildReply,
   discardDraft,
-  getIdentities,
   parseAddresses,
   quoteBlock,
   saveDraft,
@@ -399,35 +397,14 @@ beforeEach(async () => {
   enqueued.length = 0
   cancelled.length = 0
   vi.clearAllMocks()
-  identities.mockImplementation(async () => [{ id: 'i1', email: 'alice@example.test' }])
   saveDraftOnServer.mockImplementation(async () => 'new-draft')
   mailProvider = {
-    identities: () => identities(),
     saveDraft: (...a: unknown[]) => saveDraftOnServer(...a),
   }
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
   await db.mailboxes.where('accountId').equals(ACC).delete()
   await db.emails.where('accountId').equals(ACC).delete()
   await db.blobCache.where('accountId').equals(ACC).delete()
-})
-
-describe('the addresses this account may send from', () => {
-  it('asks the server once per account', async () => {
-    // The compose form opens often and these do not change within a session;
-    // a round trip each time delays the form for nothing.
-    await getIdentities('cache-me')
-    await getIdentities('cache-me')
-
-    expect(identities).toHaveBeenCalledTimes(1)
-  })
-
-  it('is an empty list, not a failure, without a mail provider', async () => {
-    // A contacts-only server: compose is hidden, and nothing here should throw
-    // on the way to finding that out.
-    mailProvider = null
-
-    await expect(getIdentities('no-mail')).resolves.toEqual([])
-  })
 })
 
 describe('attaching a file', () => {
