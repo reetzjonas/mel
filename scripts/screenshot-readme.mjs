@@ -5,18 +5,19 @@
  * images a browser shows in its install dialog. Same demo data, same login,
  * so they are one run rather than two scripts seeding the same account.
  *
- * One pair per view — mail, the invitation card, calendar, contacts, files,
- * notes — because a README that claims five apps and shows one is a README
+ * One pair per view — mail, the composer, the invitation card, calendar,
+ * contacts, files, notes — because a README that claims five apps and shows one is a README
  * that shows one.
  *
  * Requires a running dev server and a seeded Stalwart:
  *   npm run stalwart:up && npm run stalwart:seed && npm run dev
  * Then, in another terminal:
  *   node scripts/screenshot-readme.mjs [--base-url http://localhost:5173]
+ * Stalwart has to be on port 8080, since that is where the app looks for the
+ * server of a @localhost account.
  *
- * What it does: sends a handful of realistic demo messages into alice's
- * inbox over SMTP (same trick as docker/stalwart/seed.sh — plain SMTP
- * against the dev Stalwart, no auth needed on that port), logs into the
+ * What it does: imports a handful of realistic demo messages into alice's
+ * inbox (imported rather than sent, so each can have its own time), logs into the
  * app in a real browser once per color scheme, opens one of them, and
  * screenshots the result. It also creates demo events, contacts and files
  * over JMAP, since `seed.sh` provisions mail and nothing else.
@@ -42,13 +43,10 @@
  */
 
 import { chromium } from '@playwright/test'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const exec = promisify(execFile)
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const OUT_DIR = path.join(ROOT, 'docs', 'media')
 /** Manifest screenshots are served, so they live with the other static files. */
@@ -111,36 +109,73 @@ function inviteIcs() {
 // text/calendar part, which is what the pane offers a calendar for.
 const DEMO_MAIL = [
   {
+    from: 'Sven Lindqvist <sven.lindqvist@example.com>',
+    subject: 'Photos from the summer house',
+    hoursAgo: 70,
+    seen: true,
+    body: 'Finally sorted them. The one with the boat is my favourite, tell me which ones you want printed.',
+  },
+  {
+    from: 'Northwind Travel <bookings@example.com>',
+    subject: 'Your booking to Lisbon is confirmed',
+    hoursAgo: 98,
+    seen: true,
+    body: 'Thank you for booking with us. Your seats are 14A and 14B. Check-in opens 24 hours before departure.',
+  },
+  {
+    from: 'Amara Okafor <amara.okafor@example.com>',
+    subject: 'Migration window on Wednesday',
+    hoursAgo: 2.2,
+    body: 'We have the go-ahead for nine in the morning. I will post in the channel before we start and once we are done.',
+  },
+  {
+    from: 'Jonas Berger <jonas.berger@example.com>',
+    subject: 'Illustrations, second round',
+    hoursAgo: 4.6,
+    seen: true,
+    body: 'Three variants this time. I like the second one best, but it needs more contrast on the dark background.',
+  },
+  {
     from: 'Notifications <notifications@example.com>',
     subject: 'Weekly digest: 3 new comments',
+    hoursAgo: 49,
+    seen: true,
     body: "You have new activity on your recent changes. Open the app to see what's new.",
   },
   {
     from: 'Tom Walsh <tom.walsh@example.com>',
     subject: 'Re: Calendar sync issue',
+    hoursAgo: 27,
+    seen: true,
     body: 'Fixed! Turned out to be a timezone edge case around DST. Thanks for flagging it.',
   },
   {
     from: 'Elena Vogt <elena.vogt@example.com>',
     subject: INVITE_SUBJECT,
+    hoursAgo: 1.3,
     body: 'Tuesday afternoon works for me — put something in the calendar, see you there!',
     calendar: inviteIcs(),
   },
   {
     from: 'Priya Nair <priya.nair@example.com>',
     subject: THREAD_SUBJECT,
+    hoursAgo: 25,
+    seen: true,
     id: THREAD_ROOT,
     body: 'Hi Alice, Could you take a look at the updated conversation view before Thursday? I think grouping replies really helps. Thanks, Priya',
   },
   {
     from: 'Tom Walsh <tom.walsh@example.com>',
     subject: `Re: ${THREAD_SUBJECT}`,
+    hoursAgo: 3,
+    seen: true,
     inReplyTo: THREAD_ROOT,
     body: 'Had a look this morning. The folded replies are a real improvement — one row per exchange instead of nine.',
   },
   {
     from: 'Priya Nair <priya.nair@example.com>',
     subject: `Re: ${THREAD_SUBJECT}`,
+    hoursAgo: 0.4,
     inReplyTo: THREAD_ROOT,
     body: 'Good. I will take the spacing notes into the next pass and send it round on Thursday.',
   },
@@ -152,43 +187,55 @@ const OPEN_SUBJECT = THREAD_SUBJECT
 const msgId = (tag) => `<${tag}.${Date.now()}@screenshot-readme>`
 
 /**
- * One message, over plain SMTP against the dev Stalwart.
+ * One message, as the text that would have arrived.
  *
  * `inReplyTo` is what makes a thread a thread: the server groups on
  * References, and mel's conversation rows follow the threadId it hands back.
  * `calendar` wraps the body in a multipart so the event travels as its own
  * part — which is what the reading pane looks for before offering it.
  */
-async function sendMail({ from, subject, body, id, inReplyTo, calendar }) {
+function mailText({ from, subject, body, id, inReplyTo, calendar, hoursAgo }) {
   const headers = [
     `From: ${from}`,
     `To: ${EMAIL}`,
     `Subject: ${subject}`,
-    `Date: ${new Date().toUTCString()}`,
+    `Date: ${receivedAt(hoursAgo).toUTCString()}`,
     `Message-ID: ${id ?? msgId(Math.random().toString(36).slice(2))}`,
     ...(inReplyTo ? [`In-Reply-To: ${inReplyTo}`, `References: ${inReplyTo}`] : []),
   ]
-  let msg
-  if (calendar) {
-    const boundary = 'melshot-boundary'
-    headers.push('MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${boundary}"`)
-    msg =
-      `${headers.join('\r\n')}\r\n\r\n` +
-      `--${boundary}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${body}\r\n` +
-      `--${boundary}\r\nContent-Type: text/calendar; charset=utf-8; method=REQUEST; name="invite.ics"\r\n` +
-      `Content-Disposition: attachment; filename="invite.ics"\r\n\r\n` +
-      `${calendar.replace(/\n/g, '\r\n')}\r\n` +
-      `--${boundary}--\r\n`
-  } else {
-    msg = `${headers.join('\r\n')}\r\n\r\n${body}\r\n`
-  }
-  // Piped through base64 so subject/body content can never break out of
-  // the shell command (same SMTP relay trick as docker/stalwart/seed.sh).
-  const b64 = Buffer.from(msg, 'utf8').toString('base64')
-  await exec('sh', [
-    '-c',
-    `echo ${b64} | base64 -d | curl -sS "smtp://localhost:1025/seed.mel.dev" --mail-from bob@localhost --mail-rcpt ${EMAIL} -T -`,
+  if (!calendar) return `${headers.join('\r\n')}\r\n\r\n${body}\r\n`
+  const boundary = 'melshot-boundary'
+  headers.push('MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${boundary}"`)
+  return (
+    `${headers.join('\r\n')}\r\n\r\n` +
+    `--${boundary}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${body}\r\n` +
+    `--${boundary}\r\nContent-Type: text/calendar; charset=utf-8; method=REQUEST; name="invite.ics"\r\n` +
+    `Content-Disposition: attachment; filename="invite.ics"\r\n\r\n` +
+    `${calendar.replace(/\n/g, '\r\n')}\r\n` +
+    `--${boundary}--\r\n`
+  )
+}
+
+const receivedAt = (hoursAgo) => new Date(Date.now() - hoursAgo * 3_600_000)
+
+async function importMail(apiUrl, uploadUrl, accountId) {
+  const { methodResponses } = await jmapCall(apiUrl, [
+    ['Mailbox/get', { accountId, ids: null, properties: ['role'] }, 'm'],
   ])
+  const inbox = methodResponses[0][1].list.find((m) => m.role === 'inbox')
+  const emails = {}
+  for (const [i, mail] of DEMO_MAIL.entries()) {
+    emails[`m${i}`] = {
+      blobId: await uploadBlob(uploadUrl, accountId, mailText(mail), 'message/rfc822'),
+      mailboxIds: { [inbox.id]: true },
+      keywords: mail.seen ? { $seen: true } : {},
+      receivedAt: receivedAt(mail.hoursAgo)
+        .toISOString()
+        .replace(/\.\d+Z$/, 'Z'),
+    }
+  }
+  const res = await jmapCall(apiUrl, [['Email/import', { accountId, emails }, 'i']])
+  return Object.values(res.methodResponses[0][1].created ?? {}).map((v) => v.id)
 }
 
 async function jmapSession() {
@@ -205,6 +252,7 @@ const MAIL = 'urn:ietf:params:jmap:mail'
 const CALENDARS = 'urn:ietf:params:jmap:calendars'
 const CONTACTS = 'urn:ietf:params:jmap:contacts'
 const FILENODE = 'urn:ietf:params:jmap:filenode'
+const SUBMISSION = 'urn:ietf:params:jmap:submission'
 
 async function jmapCall(apiUrl, methodCalls, using = [CORE, MAIL]) {
   const res = await fetch(apiUrl, {
@@ -218,35 +266,12 @@ async function jmapCall(apiUrl, methodCalls, using = [CORE, MAIL]) {
   const body = await res.json()
   const failed = body.methodResponses?.find(([name]) => name === 'error')
   if (failed) throw new Error(`JMAP ${JSON.stringify(failed[1])}`)
+  for (const [name, result] of body.methodResponses) {
+    const refused = result.notCreated ?? result.notUpdated ?? result.notDestroyed
+    if (refused && Object.keys(refused).length)
+      throw new Error(`${name} refused: ${JSON.stringify(refused)}`)
+  }
   return body
-}
-
-/** Finds the ids of the messages this script just sent, by subject. */
-async function findDemoIds(apiUrl, accountId) {
-  const subjects = new Set(DEMO_MAIL.map((m) => m.subject))
-  const data = await jmapCall(apiUrl, [
-    [
-      'Email/query',
-      { accountId, sort: [{ property: 'receivedAt', isAscending: false }], limit: 20 },
-      'q',
-    ],
-    [
-      'Email/get',
-      {
-        accountId,
-        '#ids': { resultOf: 'q', name: 'Email/query', path: '/ids' },
-        properties: ['subject'],
-      },
-      'g',
-    ],
-  ])
-  const list = data.methodResponses[1][1].list
-  return list.filter((e) => subjects.has(e.subject)).map((e) => e.id)
-}
-
-async function destroyIds(apiUrl, accountId, ids) {
-  if (!ids.length) return
-  await jmapCall(apiUrl, [['Email/set', { accountId, destroy: ids }, 'd']])
 }
 
 /*
@@ -380,7 +405,21 @@ function birthdayOn(weekday) {
   }
 }
 
-async function createContacts(apiUrl, accountId) {
+/** A second address book, and a group, so the sidebar has something to say. */
+const DEMO_BOOK = 'Work'
+const DEMO_GROUP = 'Design review'
+const DEMO_GROUP_MEMBERS = ['Elena', 'Priya', 'Tom']
+
+async function createAddressBook(apiUrl, accountId) {
+  const res = await jmapCall(
+    apiUrl,
+    [['AddressBook/set', { accountId, create: { b: { name: DEMO_BOOK } } }, 's']],
+    [CORE, CONTACTS],
+  )
+  return res.methodResponses[0][1].created?.b?.id
+}
+
+async function createContacts(apiUrl, accountId, workBook) {
   const { methodResponses } = await jmapCall(
     apiUrl,
     [['AddressBook/get', { accountId, ids: null }, 'b']],
@@ -389,13 +428,30 @@ async function createContacts(apiUrl, accountId) {
   const book = methodResponses[0][1].list.find((b) => b.isDefault) ?? methodResponses[0][1].list[0]
   if (!book) return []
 
-  const create = {}
+  // A group names its members by uid, which the server does not assign itself.
+  const uids = DEMO_CONTACTS.map(() => `urn:uuid:${crypto.randomUUID()}`)
+  const create = {
+    group: {
+      '@type': 'Card',
+      version: '1.0',
+      kind: 'group',
+      uid: `urn:uuid:${crypto.randomUUID()}`,
+      addressBookIds: { [book.id]: true },
+      name: { full: DEMO_GROUP },
+      members: Object.fromEntries(
+        DEMO_CONTACTS.flatMap((c, i) =>
+          DEMO_GROUP_MEMBERS.includes(c.given) ? [[uids[i], true]] : [],
+        ),
+      ),
+    },
+  }
   DEMO_CONTACTS.forEach((c, i) => {
     create[`c${i}`] = {
       '@type': 'Card',
       version: '1.0',
       kind: 'individual',
-      addressBookIds: { [book.id]: true },
+      uid: uids[i],
+      addressBookIds: { [c.org === 'Freelance' ? book.id : workBook]: true },
       name: {
         components: [
           { kind: 'given', value: c.given },
@@ -419,6 +475,33 @@ async function createContacts(apiUrl, accountId) {
     [CORE, CONTACTS],
   )
   return Object.values(res.methodResponses[0][1].created ?? {}).map((v) => v.id)
+}
+
+const SIGNATURE = 'Alice\nProduct, Auburn Studio'
+
+/** Puts a signature on alice's identity; returns what it was, to restore it. */
+async function signIdentity(apiUrl, accountId) {
+  const using = [CORE, MAIL, SUBMISSION]
+  const { methodResponses } = await jmapCall(
+    apiUrl,
+    [['Identity/get', { accountId, ids: null }, 'g']],
+    using,
+  )
+  const { id, textSignature, htmlSignature } = methodResponses[0][1].list[0]
+  await setSignature(apiUrl, accountId, {
+    id,
+    textSignature: SIGNATURE,
+    htmlSignature: `<p>${SIGNATURE.replace('\n', '<br>')}</p>`,
+  })
+  return { id, textSignature: textSignature ?? '', htmlSignature: htmlSignature ?? '' }
+}
+
+async function setSignature(apiUrl, accountId, { id, ...signature }) {
+  await jmapCall(
+    apiUrl,
+    [['Identity/set', { accountId, update: { [id]: signature } }, 's']],
+    [CORE, MAIL, SUBMISSION],
+  )
 }
 
 const DEMO_FOLDERS = ['Invoices', 'Photos', 'Travel']
@@ -519,15 +602,15 @@ async function uploadBlob(uploadUrl, accountId, text, type) {
 async function createFiles(apiUrl, uploadUrl, accountId) {
   const create = {}
   DEMO_FOLDERS.forEach((name, i) => {
-    create[`d${i}`] = { name, parentId: null, nodeType: 'directory' }
+    create[`d${i}`] = { name, parentId: null, '@type': 'Directory' }
   })
   for (const [i, f] of DEMO_FILES.entries()) {
     create[`f${i}`] = {
       name: f.name,
       parentId: null,
-      nodeType: 'file',
+      '@type': 'File',
       blobId: await uploadBlob(uploadUrl, accountId, f.text, f.type),
-      type: f.type,
+      mediaType: f.type,
     }
   }
   const res = await jmapCall(
@@ -561,7 +644,7 @@ async function createNotes(apiUrl, uploadUrl, accountId) {
   )
   const topLevel = methodResponses[1][1].list
   const existingRoot = topLevel.find(
-    (n) => n.name === NOTES_ROOT_NAME && n.nodeType === 'directory',
+    (n) => n.name === NOTES_ROOT_NAME && n['@type'] === 'Directory',
   )
 
   let rootId = existingRoot?.id
@@ -572,7 +655,10 @@ async function createNotes(apiUrl, uploadUrl, accountId) {
       [
         [
           'FileNode/set',
-          { accountId, create: { r: { name: NOTES_ROOT_NAME, parentId: null, nodeType: 'directory' } } },
+          {
+            accountId,
+            create: { r: { name: NOTES_ROOT_NAME, parentId: null, '@type': 'Directory' } },
+          },
           's',
         ],
       ],
@@ -590,7 +676,12 @@ async function createNotes(apiUrl, uploadUrl, accountId) {
       [
         [
           'FileNode/set',
-          { accountId, create: { f: { name: noteFolderName(note.title), parentId: rootId, nodeType: 'directory' } } },
+          {
+            accountId,
+            create: {
+              f: { name: noteFolderName(note.title), parentId: rootId, '@type': 'Directory' },
+            },
+          },
           's',
         ],
       ],
@@ -608,7 +699,13 @@ async function createNotes(apiUrl, uploadUrl, accountId) {
           {
             accountId,
             create: {
-              m: { name: NOTE_FILE_NAME, parentId: folderId, nodeType: 'file', blobId, type: 'text/markdown' },
+              m: {
+                name: NOTE_FILE_NAME,
+                parentId: folderId,
+                '@type': 'File',
+                blobId,
+                mediaType: 'text/markdown',
+              },
             },
           },
           's',
@@ -655,8 +752,10 @@ async function destroyNotes(apiUrl, accountId, notes) {
  */
 async function destroyAll(apiUrl, accountId, made) {
   const jobs = [
+    ['Email', made.mail, [CORE, MAIL]],
     ['CalendarEvent', made.events, [CORE, CALENDARS]],
     ['ContactCard', made.contacts, [CORE, CONTACTS]],
+    ['AddressBook', made.book ? [made.book] : [], [CORE, CONTACTS]],
     ['FileNode', made.files, [CORE, FILENODE]],
   ]
   for (const [type, ids, using] of jobs) {
@@ -716,7 +815,10 @@ async function signIn(page) {
 async function openMailShot(browser, page, viewport = VIEWPORT) {
   const row = page.getByText(OPEN_SUBJECT, { exact: false }).first()
   await row.click({ timeout: 30_000 }) // the first sync can take a few seconds
+  await page.mouse.move(0, 0) // off the row, whose hover buttons cover its subject
   await page.waitForTimeout(1500) // let the iframe finish painting
+  // Opening the message marked it read; let that reach the server.
+  await page.getByText('waiting to be sent').waitFor({ state: 'hidden' })
   const iframeEl = page.locator('iframe').first()
   const box = await iframeEl.boundingBox()
   const [baseBuffer, frameBuffer] = await Promise.all([page.screenshot(), iframeEl.screenshot()])
@@ -724,7 +826,7 @@ async function openMailShot(browser, page, viewport = VIEWPORT) {
 }
 
 async function shootAll(browser, scheme) {
-  const ctx = await browser.newContext({ colorScheme: scheme, viewport: VIEWPORT })
+  const ctx = await browser.newContext({ locale: 'en-US', colorScheme: scheme, viewport: VIEWPORT })
   const page = await ctx.newPage()
   await signIn(page)
 
@@ -738,11 +840,31 @@ async function shootAll(browser, scheme) {
   // part. Its own shot rather than the mail one, because the conversation is
   // what the mail screenshot is for.
   await page.getByText(INVITE_SUBJECT, { exact: false }).first().click({ timeout: 15_000 })
+  await page.mouse.move(0, 0)
   await page.waitForTimeout(1500)
   const inviteFrame = page.locator('iframe').first()
   const inviteBox = await inviteFrame.boundingBox()
   const [inviteBase, inviteInner] = await Promise.all([page.screenshot(), inviteFrame.screenshot()])
   shots.invitation = await composite(browser, inviteBase, inviteInner, inviteBox)
+
+  // The composer, with the signature of the identity. Discarded afterwards.
+  await page.getByRole('button', { name: 'New message' }).click()
+  const compose = page.getByRole('dialog', { name: 'New message' })
+  await compose.getByPlaceholder('To', { exact: true }).fill('priya.nair@example.com')
+  await compose.getByPlaceholder('Subject', { exact: true }).fill('Notes for Thursday')
+  const editor = compose.locator('.ProseMirror')
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+Home')
+  await page.keyboard.type('Hi Priya,')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('The new spacing works well. Two small things for the next pass:')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('- the unread dot sits a little close to the picture')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('long subjects could use a second line')
+  await page.waitForTimeout(500)
+  shots.compose = await page.screenshot()
+  await compose.getByRole('button', { name: 'Discard' }).click()
 
   // Calendar, in the week view: it shows the time grid, which the month grid
   // cannot, and the demo events are laid out across this week for it.
@@ -790,13 +912,18 @@ async function shootAll(browser, scheme) {
 async function shootInstall(browser) {
   const shots = {}
 
-  const wide = await browser.newContext({ colorScheme: 'dark', viewport: VIEWPORT })
+  const wide = await browser.newContext({
+    locale: 'en-US',
+    colorScheme: 'dark',
+    viewport: VIEWPORT,
+  })
   const widePage = await wide.newPage()
   await signIn(widePage)
   shots['install-wide'] = await openMailShot(browser, widePage)
   await wide.close()
 
   const narrow = await browser.newContext({
+    locale: 'en-US',
     colorScheme: 'dark',
     viewport: PHONE_VIEWPORT,
     isMobile: true,
@@ -817,14 +944,14 @@ async function main() {
   const { apiUrl, uploadUrl, accountId } = await jmapSession()
   const made = {}
 
-  console.log(`Sending ${DEMO_MAIL.length} demo messages to ${EMAIL}...`)
-  for (const mail of DEMO_MAIL) await sendMail(mail)
-
   const browser = await chromium.launch()
   try {
-    console.log('Creating demo events, contacts, files and notes...')
+    console.log('Creating demo mail, events, contacts, files and notes...')
+    made.mail = await importMail(apiUrl, uploadUrl, accountId)
     made.events = await createEvents(apiUrl, accountId)
-    made.contacts = await createContacts(apiUrl, accountId)
+    made.book = await createAddressBook(apiUrl, accountId)
+    made.contacts = await createContacts(apiUrl, accountId, made.book)
+    made.identity = await signIdentity(apiUrl, accountId)
     made.files = await createFiles(apiUrl, uploadUrl, accountId)
     made.notes = await createNotes(apiUrl, uploadUrl, accountId)
 
@@ -848,10 +975,8 @@ async function main() {
   } finally {
     await browser.close()
     console.log('Cleaning up demo data...')
-    const ids = await findDemoIds(apiUrl, accountId)
-    await destroyIds(apiUrl, accountId, ids)
-    console.log(`Removed ${ids.length} demo message(s).`)
     await destroyAll(apiUrl, accountId, made)
+    if (made.identity) await setSignature(apiUrl, accountId, made.identity)
     await destroyNotes(apiUrl, accountId, made.notes)
   }
 }
