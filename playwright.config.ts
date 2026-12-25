@@ -74,6 +74,7 @@ export default defineConfig({
         '**/compose.spec.ts',
         '**/identities.spec.ts',
         '**/send-later.spec.ts',
+        '**/snooze.spec.ts',
         '**/notes.spec.ts',
         '**/settings-sync.spec.ts',
         '**/theme-editor.spec.ts',

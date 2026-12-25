@@ -71,6 +71,24 @@ describe('buildConversations', () => {
     ])
   })
 
+  it('stands behind the message that came back from snooze, which is what filed it on top', () => {
+    const back = Date.parse('2026-01-05T08:00:00.000Z') / 1000
+    const headers = [
+      header('snoozed', '2026-01-01T10:00:00.000Z', [INBOX], {
+        keywords: { [`mel-snoozed-until-${back}`]: true },
+      }),
+      header('later', '2026-01-02T10:00:00.000Z', [INBOX]),
+    ]
+    const [conversation] = buildConversations({
+      ...inputs(headers),
+      mailboxId: INBOX,
+      filter: undefined,
+    })
+    expect(conversation?.latest.id).toBe('snoozed')
+    // The exchange itself still reads in the order it was written.
+    expect(conversation?.messages.map((m) => m.id)).toEqual(['snoozed', 'later'])
+  })
+
   it('leaves out messages that only live in trash or junk', () => {
     const headers = [
       header('kept', '2026-01-01T10:00:00.000Z', [INBOX]),

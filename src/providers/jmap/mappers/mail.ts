@@ -15,6 +15,7 @@ const KNOWN_ROLES = new Set([
   'drafts',
   'sent',
   'trash',
+  'snoozed',
   'junk',
   'all',
   'flagged',

@@ -44,6 +44,7 @@ const ROLE_ICONS: Record<string, IconName> = {
   archive: 'archive',
   junk: 'junk',
   trash: 'trash',
+  snoozed: 'snooze',
 }
 
 type Dialog =

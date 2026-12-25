@@ -1,4 +1,5 @@
 import { useMailUi } from '../store'
+import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useUi } from '../../../app/store'
 import type { EmailBody, EmailHeader } from '../../../domain/email'
@@ -16,6 +17,7 @@ import { Tooltip } from '../../../ui/Tooltip'
 import { useSettingsRoute } from '../../settings/navigation'
 import { Icon } from '../../../ui/Icon'
 import { useCanFilter, useCanSend } from '../hooks'
+import { SnoozeDialog } from '../SnoozeDialog'
 import { ActionButton, SplitAction } from './ActionButton'
 
 export function ActionBar({
@@ -40,6 +42,7 @@ export function ActionBar({
   const { openCompose, showSnackbar, setFilterSeed } = useUi()
   const setMessageDetailsOpen = useMailUi((s) => s.setMessageDetailsOpen)
   const canSend = useCanSend()
+  const [snoozing, setSnoozing] = useState(false)
   const navigate = useNavigate()
   const canFilter = useCanFilter()
   const { open: openSettings } = useSettingsRoute()
@@ -121,6 +124,11 @@ export function ActionBar({
     backToList()
   }
 
+  // The whole conversation, unlike archive: a thread half of which stays in the
+  // inbox has not been put off. The label says so.
+  const snoozeLabel = splitScope ? t('mail.snoozeThread') : t('mail.snooze')
+  const startSnooze = () => setSnoozing(true)
+
   const startFilter = () => {
     const from = expanded.from[0]?.email
     if (!from) return
@@ -151,6 +159,7 @@ export function ActionBar({
       onSelect: () => void setFlagged(accountId, expanded.id, !flagged),
     },
     { icon: 'mailUnread', label: t('mail.markUnread'), onSelect: markUnread },
+    ...(isDraft ? [] : [{ icon: 'snooze' as const, label: snoozeLabel, onSelect: startSnooze }]),
     ...(canFilter && expanded.from[0]?.email
       ? [{ icon: 'filter' as const, label: t('mail.filterLikeThis'), onSelect: startFilter }]
       : []),
@@ -169,6 +178,14 @@ export function ActionBar({
 
   return (
     <>
+      {snoozing && (
+        <SnoozeDialog
+          accountId={accountId}
+          ids={threadIds}
+          onDone={backToList}
+          onClose={() => setSnoozing(false)}
+        />
+      )}
       <div className="flex shrink-0 items-center gap-1 px-2 py-1.5 lg:hidden">
         <Tooltip label={t('mail.back')}>
           <Link
@@ -259,6 +276,7 @@ export function ActionBar({
             onClick={() => void setFlagged(accountId, expanded.id, !flagged)}
           />
           <ActionButton icon="mailUnread" label={t('mail.markUnread')} onClick={markUnread} />
+          {!isDraft && <ActionButton icon="snooze" label={snoozeLabel} onClick={startSnooze} />}
           {/* Turning "not this again" into a rule, from the message that
               prompted it. Icon-only like the two toggles above: it is a
               sentence long spelled out, and this row is already the thing

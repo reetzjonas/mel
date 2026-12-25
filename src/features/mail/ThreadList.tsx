@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Virtuoso } from 'react-virtuoso'
 import { useUi } from '../../app/store'
 import type { EmailAddress, EmailHeader } from '../../domain/email'
+import { listedAt } from '../../domain/snooze'
 import type { Conversation } from './conversations'
 import { dateBucket, formatListDate, type DateBucket } from '../../lib/dates'
 import { t, type MsgKey } from '../../lib/i18n'
@@ -11,6 +12,7 @@ import { cleanPreview } from '../../lib/preview'
 import type { Selection } from '../../lib/selection'
 import { useContactsByEmail, useMailboxes, useSubmissionMarks, type ContactByEmail } from './hooks'
 import { conversationItem, messageItem, type RowItem } from './rowItem'
+import { SnoozeDialog } from './SnoozeDialog'
 import { bulkArchive, bulkDelete, bulkNotSpam, bulkSetKeyword } from '../../services/mailActions'
 import { Avatar } from '../../ui/Avatar'
 import {
@@ -200,6 +202,7 @@ function Row({
   const { email, ids, unread, flagged } = item
   const sender = email.from[0]
   const { showSnackbar } = useUi()
+  const [snoozing, setSnoozing] = useState(false)
   /*
    * What archive and delete on this row really take, spelled out in three
    * cases — `ids` is the truth, not the count beside the sender.
@@ -243,6 +246,9 @@ function Row({
   return (
     <div className="relative mb-1 overflow-hidden rounded-control">
       {dx !== 0 && <SwipeHint dx={dx} progress={progress} />}
+      {snoozing && (
+        <SnoozeDialog accountId={accountId} ids={ids} onClose={() => setSnoozing(false)} />
+      )}
       <div
         role="button"
         tabIndex={0}
@@ -345,6 +351,7 @@ function Row({
                 }
               />
             )}
+            <QuickAction icon="snooze" label={t('mail.snooze')} onClick={() => setSnoozing(true)} />
             <QuickAction
               icon="archive"
               label={actionLabel('mail.archive', 'mail.archiveMessage', 'mail.archiveThread')}
@@ -388,7 +395,7 @@ function Row({
               )}
               {flagged && <Icon name="flag" size={11} className="text-honey" />}
               {item.hasAttachment && <Icon name="paperclip" size={11} />}
-              {formatListDate(email.receivedAt)}
+              {formatListDate(listedAt(email))}
             </span>
           </span>
           <span
@@ -414,6 +421,7 @@ function Row({
 }
 
 const BUCKET_LABEL: Record<DateBucket, MsgKey> = {
+  upcoming: 'mail.dateUpcoming',
   today: 'mail.dateToday',
   yesterday: 'mail.dateYesterday',
   thisWeek: 'mail.dateThisWeek',
@@ -457,7 +465,7 @@ function withDateHeaders(rows: RowItem[]): ThreadItem[] {
   const items: ThreadItem[] = []
   let last: DateBucket | undefined
   for (const item of rows) {
-    const bucket = dateBucket(item.email.receivedAt)
+    const bucket = dateBucket(listedAt(item.email))
     if (bucket !== last) {
       items.push({ type: 'header', key: `bucket-${bucket}`, bucket })
       last = bucket

@@ -28,6 +28,8 @@ const notifyNewMail = vi.fn(async (_id: string) => {})
 vi.mock('./engine', () => ({ syncAccount: (id: string) => syncAccount(id) }))
 vi.mock('./outbox', () => ({ flush: (id: string) => flush(id) }))
 vi.mock('../services/notifications', () => ({ notifyNewMail: (id: string) => notifyNewMail(id) }))
+const wakeSnoozed = vi.fn(async (_id: string) => null as number | null)
+vi.mock('../services/snooze', () => ({ wakeSnoozed: (id: string) => wakeSnoozed(id) }))
 /**
  * What connectionFor answers with. Null push makes startSse fall through to
  * polling, whose timer stopScheduler clears — the default for the tests that
@@ -282,6 +284,45 @@ describe('live updates over the push pipe', () => {
   })
 })
 
+describe('a snoozed message', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    connectionFails = null
+  })
+  afterEach(async () => {
+    await stopScheduler(ACC)
+    vi.useRealTimers()
+  })
+
+  it('is brought back the moment it is due, though nothing polls while pushing', async () => {
+    vi.useFakeTimers()
+    push = { eventSourceUrl: 'https://x/{types}', fetch }
+    wakeSnoozed.mockResolvedValueOnce(Date.now() + 60_000)
+
+    startScheduler(ACC)
+    await vi.advanceTimersByTimeAsync(59_000)
+    expect(wakeSnoozed).toHaveBeenCalledTimes(1)
+    // After the sync, so that it judges by what other devices have done.
+    expect(syncAccount.mock.invocationCallOrder[0]!).toBeLessThan(
+      wakeSnoozed.mock.invocationCallOrder[0]!,
+    )
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(wakeSnoozed).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not wake at once for a time beyond what a timer can hold', async () => {
+    vi.useFakeTimers()
+    push = { eventSourceUrl: 'https://x/{types}', fetch }
+    wakeSnoozed.mockResolvedValue(Date.now() + 60 * 86_400_000)
+
+    startScheduler(ACC)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(wakeSnoozed).toHaveBeenCalledTimes(1)
+    wakeSnoozed.mockResolvedValue(null)
+  })
+})
+
 describe('a server that asks us to slow down', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -400,6 +441,11 @@ describe('what notifications are allowed to announce', () => {
     const fresh = await inboxUnreadSince(ACC, 2_000)
 
     expect(fresh.map((m) => m.id)).toEqual(['new'])
+  })
+
+  it('is not a snoozed message, which is filed under a time still to come', async () => {
+    await put('snoozed', Date.now() + 3_600_000, 1)
+    await expect(inboxUnreadSince(ACC, 0)).resolves.toEqual([])
   })
 
   it('never reaches into another account on the same device', async () => {

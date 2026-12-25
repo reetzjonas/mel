@@ -1,5 +1,6 @@
 import Dexie from 'dexie'
 import { matchesFilter, type EmailHeader, type MailFilter } from '../../domain/email'
+import { listedAt } from '../../domain/snooze'
 import { db, type AccountScopedKey, type EmailRow } from '../../storage/db'
 import { mailboxDateRange } from '../../storage/emailRow'
 import { openEnvelope } from '../../storage/envelope'
@@ -288,6 +289,8 @@ export function openMailboxListing(
       filter === 'unread' ? row.unread === 1 : filter === 'flagged' ? row.flagged === 1 : true
     const belongs = row.mailboxIds.includes(mailbox) && matches
     const known = cache.has(row.id)
+    const cached = cache.get(row.id)
+    const refiled = Boolean(cached && listedAt(cached) !== listedAt(header))
 
     if (grouped) {
       // A change outside the rendered threads only matters if it puts a
@@ -296,15 +299,14 @@ export function openMailboxListing(
         if (belongs) scheduleRefresh()
         return
       }
-      const before = cache.get(row.id)
-      const wasHere = before
-        ? Boolean(before.mailboxIds[mailbox]) && matchesFilter(before, filter)
+      const wasHere = cached
+        ? Boolean(cached.mailboxIds[mailbox]) && matchesFilter(cached, filter)
         : false
       cache.set(row.id, header)
       // A message joining or leaving the thread, or the mailbox, changes
       // which rows exist and in what order; anything else (read, flagged) is
       // a repaint of a row that stays put.
-      if (!known || wasHere !== belongs) scheduleRefresh()
+      if (!known || wasHere !== belongs || refiled) scheduleRefresh()
       else if (ready) publish()
       return
     }
@@ -321,7 +323,8 @@ export function openMailboxListing(
     // Same position, changed contents (read, flagged …): patch in place.
     if (belongs && known) {
       cache.set(row.id, header)
-      if (ready) publish()
+      if (refiled) scheduleRefresh()
+      else if (ready) publish()
     }
   }
 

@@ -76,11 +76,12 @@ export function useCanFilter(): boolean {
 
 const ROLE_ORDER: Record<string, number> = {
   inbox: 0,
-  drafts: 1,
-  sent: 2,
-  archive: 3,
-  junk: 4,
-  trash: 5,
+  snoozed: 1,
+  drafts: 2,
+  sent: 3,
+  archive: 4,
+  junk: 5,
+  trash: 6,
 }
 
 export interface ContactByEmail {

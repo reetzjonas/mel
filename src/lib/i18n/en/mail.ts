@@ -62,6 +62,14 @@ export const mail = {
   'unsub.failed': 'The request did not go out.',
   'unsub.open': 'Unsubscribe page',
   'unsub.write': 'Unsubscribe by email',
+  'mail.dateUpcoming': 'Upcoming',
+  'mail.snooze': 'Snooze',
+  'mail.snoozeThread': 'Snooze conversation',
+  'mail.snoozeFailed': 'Could not be snoozed: the server gave mel no folder for it',
+  'mail.snoozedUntil': 'Snoozed until {when}',
+  'mail.snoozedHint':
+    'Comes back to the inbox as unread, as soon as mel is open at or after that time.',
+  'mail.unsnooze': 'Bring back now',
   'mail.scheduled': 'Scheduled',
   'mail.scheduledFor': 'Goes out {when}',
   'mail.scheduledHint':

@@ -25,6 +25,11 @@ describe('dateBucket', () => {
     expect(dateBucket('2026-09-02T08:00:00')).toBe('older')
   })
 
+  it('keeps what is still to come apart, but not later today', () => {
+    expect(dateBucket('2026-09-10T08:00:00')).toBe('upcoming')
+    expect(dateBucket('2026-09-09T18:00:00')).toBe('today')
+  })
+
   it('buckets a much older message', () => {
     expect(dateBucket('2025-08-01T08:00:00')).toBe('older')
   })

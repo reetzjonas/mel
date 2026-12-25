@@ -20,7 +20,7 @@ export function formatFullDate(iso: string): string {
   return fullDate.format(new Date(iso))
 }
 
-export type DateBucket = 'today' | 'yesterday' | 'thisWeek' | 'older'
+export type DateBucket = 'upcoming' | 'today' | 'yesterday' | 'thisWeek' | 'older'
 
 /**
  * Coarse bucket for grouping a date-sorted list. Returns a key rather than a
@@ -31,6 +31,7 @@ export function dateBucket(value: number | string): DateBucket {
   const d = new Date(value)
   if (isToday(d)) return 'today'
   if (isYesterday(d)) return 'yesterday'
+  if (d.getTime() > Date.now()) return 'upcoming'
   if (differenceInCalendarDays(new Date(), d) < 7) return 'thisWeek'
   return 'older'
 }

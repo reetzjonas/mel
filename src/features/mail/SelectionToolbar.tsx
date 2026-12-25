@@ -18,6 +18,7 @@ import {
 } from '../../ui/SelectionToolbar'
 import { OverflowMenu, type OverflowAction } from '../../ui/OverflowMenu'
 import { usePopover } from '../../ui/usePopover'
+import { SnoozeDialog } from './SnoozeDialog'
 
 /** Ceiling for "select everything in this folder"; anything beyond is reported, not hidden. */
 const SELECT_ALL_LIMIT = 50_000
@@ -45,6 +46,7 @@ export function SelectionToolbar({
   const { showSnackbar } = useUi()
   const [busy, setBusy] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
+  const [snoozing, setSnoozing] = useState(false)
   const movePicker = useRef<HTMLSpanElement>(null)
   const ids = [...selection.selected]
   const count = ids.length
@@ -125,6 +127,12 @@ export function SelectionToolbar({
         void run(() => bulkSetKeyword(accountId, ids, '$seen', false), t('bulk.marked')),
     },
     {
+      icon: 'snooze',
+      label: t('mail.snooze'),
+      disabled: busy,
+      onSelect: () => setSnoozing(true),
+    },
+    {
       icon: 'flag',
       label: t('mail.flag'),
       disabled: busy,
@@ -142,6 +150,14 @@ export function SelectionToolbar({
       selectAllLabel={busy ? t('bulk.selectingAll') : t('bulk.selectAll')}
     >
       <OverflowMenu label={t('bulk.moreActions')} actions={moreActions} />
+      {snoozing && (
+        <SnoozeDialog
+          accountId={accountId}
+          ids={ids}
+          onDone={selection.clear}
+          onClose={() => setSnoozing(false)}
+        />
+      )}
       <span ref={movePicker} className="relative">
         <SelectionActionButton
           icon="folder"
