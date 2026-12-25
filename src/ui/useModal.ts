@@ -3,6 +3,9 @@ import { useEffect, useEffectEvent, useState, type RefObject } from 'react'
 const focusable =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+/** The open modals, the topmost last. Only that one answers to the keyboard. */
+const open: symbol[] = []
+
 /** Keyboard behaviour shared by the app's modal surfaces. */
 export function useModal({
   panel,
@@ -18,9 +21,12 @@ export function useModal({
   const close = useEffectEvent(onClose)
   useEffect(() => {
     if (!enabled) return
+    const self = Symbol()
+    open.push(self)
     const opener = document.activeElement as HTMLElement | null
     const frame = requestAnimationFrame(() => (initialFocus?.current ?? panel.current)?.focus())
     const onKeyDown = (event: KeyboardEvent) => {
+      if (open.at(-1) !== self) return
       if (event.key === 'Escape') {
         event.preventDefault()
         close()
@@ -44,6 +50,7 @@ export function useModal({
     }
     document.addEventListener('keydown', onKeyDown)
     return () => {
+      open.splice(open.indexOf(self), 1)
       cancelAnimationFrame(frame)
       document.removeEventListener('keydown', onKeyDown)
       opener?.focus?.()

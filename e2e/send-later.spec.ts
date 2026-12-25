@@ -27,6 +27,13 @@ test('a message scheduled for later waits in Sent and can be called off', async 
   await when.getByRole('button', { name: 'Schedule' }).click()
   await expect(compose.getByText(/An earlier one may work/)).toBeVisible()
 
+  // Escape closes the picker, not the message behind it.
+  await compose.getByRole('button', { name: 'Send later' }).click()
+  await expect(when).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(when).toBeHidden()
+  await expect(compose.getByPlaceholder('Subject', { exact: true })).toHaveValue(subject)
+
   await compose.getByRole('button', { name: 'Send later' }).click()
   await when.getByRole('button', { name: /Tomorrow morning/ }).click()
   await expect(compose).toBeHidden()
