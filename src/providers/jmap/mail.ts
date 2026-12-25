@@ -19,6 +19,7 @@ import {
   EMAIL_BODY_PROPS,
   EMAIL_HEADER_PROPS,
   EMAIL_METADATA_PROPS,
+  EMAIL_PARSE_PROPS,
   SUBMISSION_PROPS,
   type EmailFilter,
   type JmapEmail,
@@ -312,6 +313,42 @@ export function createJmapMail(
       await b.send()
       const e = g.result.list[0]
       return e ? toEmailBody(e) : null
+    },
+
+    async parseEmail(blobId) {
+      const b = batch()
+      const p = b.call<{ parsed?: Record<string, JmapEmail> | null }>('Email/parse', {
+        accountId,
+        blobIds: [blobId],
+        properties: EMAIL_PARSE_PROPS,
+        fetchAllBodyValues: true,
+      })
+      await b.send()
+      const parsed = p.result.parsed?.[blobId]
+      if (!parsed) return null
+      const e: JmapEmail = {
+        ...parsed,
+        // What only a stored message has. The blob id stands in for its own.
+        id: blobId,
+        threadId: blobId,
+        mailboxIds: {},
+        keywords: { [Keyword.seen]: true },
+        receivedAt: parsed.sentAt ?? '',
+      }
+      return { header: toEmailHeader(e), body: toEmailBody(e) }
+    },
+
+    async importEmail(blobId, mailboxId) {
+      const b = batch()
+      const s = b.call<{ notCreated?: Record<string, SetError> | null }>('Email/import', {
+        accountId,
+        emails: {
+          m: { blobId, mailboxIds: { [mailboxId]: true }, keywords: { [Keyword.seen]: true } },
+        },
+      })
+      await b.send()
+      const err = s.result.notCreated?.['m']
+      return err ? toSetFailure(err, PERMANENT) : null
     },
 
     async getEmailMetadata(id) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchesFilter, type EmailHeader } from './email'
+import { isMessageFile, matchesFilter, type EmailHeader } from './email'
 
 const header = (keywords: Record<string, true>) => ({ keywords }) as EmailHeader
 
@@ -22,4 +22,11 @@ describe('matchesFilter', () => {
     expect(matchesFilter(header({ $seen: true, $flagged: true }), 'flagged')).toBe(true)
     expect(matchesFilter(header({}), 'flagged')).toBe(false)
   })
+})
+
+it('recognises an attached message by its type or its name', () => {
+  // Outlook and others label an .eml as plain bytes.
+  expect(isMessageFile({ type: 'application/octet-stream', name: 'Re offer.EML' })).toBe(true)
+  expect(isMessageFile({ type: 'message/rfc822', name: null })).toBe(true)
+  expect(isMessageFile({ type: 'text/plain', name: 'eml.txt' })).toBe(false)
 })

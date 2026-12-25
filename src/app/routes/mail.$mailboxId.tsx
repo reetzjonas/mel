@@ -6,6 +6,7 @@ import { matchesFilter, type MailFilter } from '../../domain/email'
 import { InitialSync } from '../../features/mail/InitialSync'
 import { SelectionToolbar } from '../../features/mail/SelectionToolbar'
 import { ThreadList } from '../../features/mail/ThreadList'
+import { useImportMessages } from '../../features/mail/useImportMessages'
 import { conversationItem, messageItem } from '../../features/mail/rowItem'
 import {
   useAccounts,
@@ -19,12 +20,14 @@ import { useSelection } from '../../lib/selection'
 import { searchEmails, type SearchResult } from '../../services/search'
 import { syncAccount } from '../../sync/engine'
 import { EmptyState } from '../../ui/EmptyState'
+import { FileDropHint } from '../../ui/FileDropHint'
 import { Icon, type IconName } from '../../ui/Icon'
 import { OverflowMenu } from '../../ui/OverflowMenu'
 import { ResizeHandle } from '../../ui/ResizeHandle'
 import { SearchInput } from '../../ui/SearchInput'
 import { Tooltip } from '../../ui/Tooltip'
 import { ListSkeleton } from '../../ui/Skeleton'
+import { useFileDrop } from '../../ui/useFileDrop'
 
 const LIST_LIMITS: PanelLimits = { min: 280, max: 720, initial: 384 }
 
@@ -160,7 +163,12 @@ function MailboxView() {
     })
 
   const inDetail = Boolean(params.emailId)
-  const mailboxName = mailboxes?.find((m) => m.id === mailboxId)?.name ?? t('folder.list')
+  const openMailbox = mailboxes?.find((m) => m.id === mailboxId)
+  const mailboxName = openMailbox?.name ?? t('folder.list')
+  const importMessages = useImportMessages(accountId)
+  const drop = useFileDrop(
+    openMailbox?.mayAddItems ? (files) => void importMessages(files, openMailbox) : null,
+  )
   // Search results are a complete answer from the server; the mailbox list is
   // a window that grows as you scroll. The mailbox list is filtered at the
   // index, so only search results need narrowing here.
@@ -211,14 +219,17 @@ function MailboxView() {
     <div className="flex h-full gap-0 sm:gap-3">
       <section
         ref={listRef}
+        data-testid="mail-list"
+        {...drop.handlers}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
         // Only from lg up, where the list and the message are side by side.
         // Below that they take turns and w-full wins, so a width dragged on a
         // desktop cannot reach the phone layout.
         style={{ [PANEL_WIDTH_VAR]: `${listPanel.width}px` } as React.CSSProperties}
-        className={`panel flex h-full w-full min-w-0 flex-col overflow-hidden max-sm:rounded-none max-sm:shadow-none lg:flex lg:w-[var(--mel-panel-w)] lg:shrink-0 ${inDetail ? 'hidden' : ''}`}
+        className={`panel relative flex h-full w-full min-w-0 flex-col overflow-hidden max-sm:rounded-none max-sm:shadow-none lg:flex lg:w-[var(--mel-panel-w)] lg:shrink-0 ${inDetail ? 'hidden' : ''}`}
       >
+        {drop.dropping && <FileDropHint label={t('eml.drop')} />}
         {hasSelection && account ? (
           <SelectionToolbar
             accountId={account.id}

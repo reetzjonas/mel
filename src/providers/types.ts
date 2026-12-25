@@ -119,6 +119,10 @@ export interface MailProvider {
   ): Promise<string>
   getEmailHeaders(ids: string[]): Promise<EmailHeader[]>
   getEmailBody(id: string): Promise<EmailBody | null>
+  /** The message in an uploaded or attached blob, read without storing it; null when it is none. */
+  parseEmail(blobId: string): Promise<{ header: EmailHeader; body: EmailBody } | null>
+  /** Store the message in a blob in a mailbox, as read. */
+  importEmail(blobId: string, mailboxId: string): Promise<SetFailure | null>
   /** Raw headers plus the blob id of the whole message, fetched on demand. */
   getEmailMetadata(id: string): Promise<MessageMetadata | null>
 

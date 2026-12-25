@@ -76,6 +76,7 @@ export default defineConfig({
         '**/send-later.spec.ts',
         '**/snooze.spec.ts',
         '**/read-receipts.spec.ts',
+        '**/message-files.spec.ts',
         '**/notes.spec.ts',
         '**/settings-sync.spec.ts',
         '**/theme-editor.spec.ts',

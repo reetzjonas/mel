@@ -130,6 +130,8 @@ working on that specific feature, not on every session:
   `docs/notes/snooze.md`
 - **Read receipts** (MDN: always asked, never automatic; why declining sets
   `$mdnsent` too): `docs/notes/read-receipts.md`
+- **Messages as files / .eml** (attached ones open in the app, import from disk,
+  why remote images stay blocked): `docs/notes/message-files.md`
 - **Design system** (OKLCH tokens, scrollbar behaviour, hover-height rule):
   `docs/notes/design-system.md`
 - **Drag and drop** (mail onto folders, folders into folders, events on the
