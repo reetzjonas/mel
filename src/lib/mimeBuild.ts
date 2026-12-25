@@ -229,6 +229,7 @@ export interface MessageHeaders {
   references?: string[] | null
   /** The sender's key as Autocrypt `keydata` (issue #101). */
   autocrypt?: string | null
+  requestReceipt?: boolean
 }
 
 /**
@@ -249,6 +250,7 @@ export function message(h: MessageHeaders, entity: string): string {
     `Message-ID: <${h.messageId}>`,
     ...(h.inReplyTo?.length ? [`In-Reply-To: ${ids(h.inReplyTo)}`] : []),
     ...(h.references?.length ? [`References: ${ids(h.references)}`] : []),
+    ...(h.requestReceipt ? [`Disposition-Notification-To: ${formatAddress(h.from)}`] : []),
     ...(h.autocrypt ? [`Autocrypt:${autocryptValue(h.from.email, h.autocrypt, `${CRLF} `)}`] : []),
     'MIME-Version: 1.0',
   ]

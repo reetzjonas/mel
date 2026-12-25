@@ -158,6 +158,13 @@ export interface MailProvider {
     mailboxIds: { drafts: string; sent: string },
     sendAt?: string,
   ): Promise<void>
+  /** Send the read receipt a message asks for, and mark the message as answered. */
+  sendReadReceipt(receipt: {
+    emailId: string
+    identityId: string
+    subject: string
+    text: string
+  }): Promise<SetFailure | null>
   /** Call off a held message and put it back in Drafts; a failure when it is already out. */
   cancelSubmission(
     submissionId: string,

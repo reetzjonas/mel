@@ -413,6 +413,24 @@ export function Compose({
               </button>
             </Tooltip>
           )}
+          <Tooltip label={t('receipt.request')}>
+            <button
+              type="button"
+              aria-label={t('receipt.request')}
+              aria-pressed={form.requestReceipt}
+              onClick={() => {
+                draft.markDirty()
+                dispatch({ type: 'requestReceipt', value: !form.requestReceipt })
+              }}
+              className={`flex min-h-11 min-w-11 items-center justify-center rounded-control p-2 transition-colors sm:min-h-0 sm:min-w-0 ${
+                form.requestReceipt
+                  ? 'bg-accent-wash text-accent'
+                  : 'text-ink-muted hover:bg-surface-2 hover:text-ink'
+              }`}
+            >
+              <Icon name="receipt" size={16} />
+            </button>
+          </Tooltip>
           {showSecurity && (
             <SecurityToggles
               value={secure}

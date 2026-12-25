@@ -87,6 +87,7 @@ export interface JmapEmail {
    * headers for the sender as none, so the last one alone would not do.
    */
   'header:Autocrypt:asText:all'?: string[] | null
+  'header:Disposition-Notification-To:asAddresses'?: JmapEmailAddress[] | null
 }
 
 export interface JmapThread {
@@ -159,6 +160,7 @@ export const EMAIL_BODY_PROPS = [
   'header:List-Unsubscribe:asURLs',
   'header:List-Unsubscribe-Post:asText',
   'header:Autocrypt:asText:all',
+  'header:Disposition-Notification-To:asAddresses',
 ] as const
 
 export interface EmailFilterCondition {

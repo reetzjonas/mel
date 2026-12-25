@@ -93,6 +93,7 @@ export async function sendMail(
     attachments: OutgoingAttachment[]
     inReplyTo?: string[]
     references?: string[]
+    requestReceipt?: boolean
     /** The saved draft this was written in; destroyed once the message is out. */
     draftId?: string | null
     /** Encrypt to every recipient, sign with the user's key, or both. */
@@ -118,6 +119,7 @@ export async function sendMail(
     attachments: fields.attachments,
     inReplyTo: fields.inReplyTo ?? null,
     references: fields.references ?? null,
+    requestReceipt: fields.requestReceipt,
     autocrypt: await ownAutocryptKeydata(accountId, identity.email).catch(() => null),
   }
   if (fields.secure?.encrypt || fields.secure?.sign) {
@@ -232,6 +234,7 @@ export async function saveDraft(
     attachments?: OutgoingAttachment[]
     inReplyTo?: string[]
     references?: string[]
+    requestReceipt?: boolean
   },
   replaceId: string | null,
 ): Promise<DraftSaveResult> {
@@ -254,6 +257,7 @@ export async function saveDraft(
     attachments: fields.attachments ?? [],
     inReplyTo: fields.inReplyTo ?? null,
     references: fields.references ?? null,
+    requestReceipt: fields.requestReceipt,
   }
   try {
     for (const a of mail.attachments) {
@@ -370,6 +374,7 @@ export function buildDraftInit(header: EmailHeader, body: EmailBody | null): Com
     references: body?.references ?? undefined,
     attachments: fileAttachments(body),
     inlineImages: body ? inlineAttachments(body) : [],
+    requestReceipt: Boolean(body?.receiptTo?.length),
   }
 }
 

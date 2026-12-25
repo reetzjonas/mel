@@ -115,6 +115,16 @@ describe('a message round-trips through a real parser', () => {
     expect(raw).not.toMatch(/^(Cc|In-Reply-To|References|Bcc|Autocrypt):/m)
   })
 
+  it('says where replies and a read receipt go, when that was asked for', async () => {
+    const body = bodyEntity({ text: 'x', html: null, attachments: [] })
+    const raw = message({ ...headers, replyTo: headers.cc, requestReceipt: true }, body)
+    const mail = await PostalMime.parse(raw)
+    expect(mail.replyTo).toEqual([{ name: 'Carol', address: 'carol@example.com' }])
+    const receiptTo = mail.headers.find((h) => h.key === 'disposition-notification-to')!.value
+    expect(receiptTo).toContain('<joerg@example.com>')
+    expect(message(headers, body)).not.toMatch(/^(Reply-To|Disposition-Notification-To):/m)
+  })
+
   it('writes the Autocrypt header folded, for the From address', async () => {
     const raw = message(
       { ...headers, autocrypt: 'Q'.repeat(200) },

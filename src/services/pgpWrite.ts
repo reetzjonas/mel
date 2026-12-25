@@ -168,6 +168,7 @@ export async function buildSecureMessage(
       inReplyTo: mail.inReplyTo,
       references: mail.references,
       autocrypt: mail.autocrypt,
+      requestReceipt: mail.requestReceipt,
     },
     body,
   )

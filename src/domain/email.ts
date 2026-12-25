@@ -73,6 +73,8 @@ export interface EmailBody {
    * it is can only be judged against the From address, which is not here.
    */
   autocrypt?: string[] | null
+  /** Who asks to be told that the message was opened (Disposition-Notification-To). */
+  receiptTo?: EmailAddress[] | null
 }
 
 export interface Thread {
@@ -86,6 +88,8 @@ export const Keyword = {
   draft: '$draft',
   answered: '$answered',
   forwarded: '$forwarded',
+  /** The request for a read receipt is settled: sent, or declined (RFC 3503). */
+  mdnSent: '$mdnsent',
 } as const
 
 /** Narrows a folder to part of its contents; undefined shows everything. */

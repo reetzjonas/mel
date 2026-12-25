@@ -27,6 +27,8 @@ export interface AccountCapabilities {
   submission: boolean
   /** The longest the server holds a message back before sending, in seconds; 0 when it cannot. */
   maxSendDelay: number
+  /** The server sends read receipts when told to (RFC 9007). */
+  readReceipts: boolean
   contacts: boolean
   calendars: boolean
   /** The server lets this account create calendars (`mayCreateCalendar`, true unless it says no). */

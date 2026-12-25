@@ -46,6 +46,12 @@ export function capabilityRows(caps: AccountCapabilities): CapabilityRow[] {
       gate: caps.maxSendDelay ? undefined : 'caps.gate.maxSendDelay',
     },
     {
+      id: 'readReceipts',
+      label: 'caps.readReceipts',
+      state: caps.readReceipts ? 'yes' : 'no',
+      gate: caps.readReceipts ? undefined : 'caps.gate.readReceipts',
+    },
+    {
       id: 'contacts',
       label: 'caps.contacts',
       state: caps.contacts ? 'yes' : 'no',

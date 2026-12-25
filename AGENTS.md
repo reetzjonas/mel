@@ -128,6 +128,8 @@ working on that specific feature, not on every session:
 - **Snooze** (a folder plus a keyword with the time, why mel has to be running
   to wake a message, why the list files it under that time):
   `docs/notes/snooze.md`
+- **Read receipts** (MDN: always asked, never automatic; why declining sets
+  `$mdnsent` too): `docs/notes/read-receipts.md`
 - **Design system** (OKLCH tokens, scrollbar behaviour, hover-height rule):
   `docs/notes/design-system.md`
 - **Drag and drop** (mail onto folders, folders into folders, events on the

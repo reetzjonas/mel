@@ -30,6 +30,8 @@ export interface ComposeInit {
    * whether an empty paragraph is prepended.
    */
   bodyHtml?: string
+  /** A reopened draft that asks for a read receipt. */
+  requestReceipt?: boolean
   /** Start out encrypted and signed: a reply to a message that was encrypted. */
   encrypt?: SecureProtocol
   /**

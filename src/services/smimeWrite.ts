@@ -186,6 +186,7 @@ export async function buildSmimeMessage(
       inReplyTo: mail.inReplyTo,
       references: mail.references,
       autocrypt: mail.autocrypt,
+      requestReceipt: mail.requestReceipt,
     },
     entity,
   )

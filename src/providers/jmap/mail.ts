@@ -177,6 +177,9 @@ function buildDraftObject(
     subject: mail.subject,
     inReplyTo: mail.inReplyTo ?? undefined,
     references: mail.references ?? undefined,
+    ...(mail.requestReceipt
+      ? { 'header:Disposition-Notification-To:asAddresses': [mail.from] }
+      : {}),
     ...outgoingBody(mail),
   }
 }
@@ -577,6 +580,31 @@ export function createJmapMail(
         imported.result.created?.['draft']?.id,
         imported.result.notCreated?.['draft'] ?? submit.result.notCreated?.['sub'],
       )
+    },
+
+    async sendReadReceipt({ emailId, identityId, subject, text }) {
+      const b = new Batch(transport, [Cap.core, Cap.mail, Cap.mdn])
+      const s = b.call<{ notSent?: Record<string, SetError> | null }>('MDN/send', {
+        accountId,
+        identityId,
+        send: {
+          m: {
+            forEmailId: emailId,
+            subject,
+            textBody: text,
+            disposition: {
+              actionMode: 'manual-action',
+              sendingMode: 'mdn-sent-manually',
+              type: 'displayed',
+            },
+          },
+        },
+        onSuccessUpdateEmail: { '#m': { [`keywords/${Keyword.mdnSent}`]: true } },
+      })
+      await b.send()
+      const err = s.result.notSent?.['m']
+      // Another client was quicker; the sender has their answer.
+      return err && err.type !== 'mdnAlreadySent' ? toSetFailure(err, PERMANENT) : null
     },
 
     async cancelSubmission(submissionId, mailboxIds) {

@@ -74,6 +74,16 @@ export const mail: Record<keyof typeof english, string> = {
   'mail.snoozedHint':
     'Kommt ungelesen in den Posteingang zurück, sobald mel ab diesem Zeitpunkt geöffnet ist.',
   'mail.unsnooze': 'Jetzt zurückholen',
+  'receipt.request': 'Lesebestätigung anfordern',
+  'receipt.asked': '{address} möchte eine Lesebestätigung',
+  'receipt.hint': 'Sie bestätigt deine Adresse und verrät, wann du diese Nachricht geöffnet hast.',
+  'receipt.send': 'Bestätigung senden',
+  'receipt.decline': 'Nicht senden',
+  'receipt.sent': 'Lesebestätigung gesendet',
+  'receipt.failed': 'Die Lesebestätigung konnte nicht gesendet werden',
+  'receipt.subject': 'Gelesen: {subject}',
+  'receipt.text':
+    'Deine Nachricht „{subject}“ wurde geöffnet. Das heißt nicht, dass sie gelesen oder verstanden wurde.',
   'mail.scheduled': 'Geplant',
   'mail.scheduledFor': 'Wird gesendet: {when}',
   'mail.scheduledHint':

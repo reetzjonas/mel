@@ -57,4 +57,6 @@ export interface OutgoingEmail {
    * (issue #101). Absent when the user has no key for the From address.
    */
   autocrypt?: string | null
+  /** Ask the recipients' clients for a read receipt, sent to the From address. */
+  requestReceipt?: boolean
 }
