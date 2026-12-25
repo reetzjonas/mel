@@ -31,6 +31,7 @@ import {
   suppressContextMenu,
 } from '../../lib/dragAndDrop'
 import { mailboxTree, moveTargets } from '../../lib/mailboxTree'
+import { pickFiles } from '../../lib/pickFiles'
 import { SyncStatus } from './SyncStatus'
 import { useSentNeedsAttention } from './hooks'
 import { useImportMessages } from './useImportMessages'
@@ -256,9 +257,6 @@ export function MailboxSidebar({ account, mailboxes }: { account: Account; mailb
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const { openCompose, showSnackbar } = useUi()
   const importMessages = useImportMessages(accountId)
-  const importInput = useRef<HTMLInputElement>(null)
-  /** The folder whose menu opened the file picker. */
-  const importInto = useRef<Mailbox | null>(null)
   const clearMailSelection = useMailUi((s) => s.clearMailSelection)
 
   // Where the folder in flight may land — the same rule the move dialog
@@ -326,10 +324,8 @@ export function MailboxSidebar({ account, mailboxes }: { account: Account; mailb
     action: FolderAction,
     anchor: HTMLElement | null,
   ) => {
-    if (action === 'import') {
-      importInto.current = mailbox
-      return importInput.current?.click()
-    }
+    if (action === 'import')
+      return pickFiles('.eml,message/rfc822', (files) => void importMessages(files, mailbox))
     if (action === 'rename') return setDialog({ kind: 'rename', mailbox })
     if (action === 'newSub') return setDialog({ kind: 'create', parentId: mailbox.id })
     if (action === 'move') return setDialog({ kind: 'move', mailbox, anchor })
@@ -347,19 +343,6 @@ export function MailboxSidebar({ account, mailboxes }: { account: Account; mailb
 
   return (
     <nav className="flex h-full flex-col">
-      <input
-        ref={importInput}
-        type="file"
-        accept=".eml,message/rfc822"
-        multiple
-        hidden
-        aria-label={t('eml.import')}
-        onChange={(e) => {
-          const files = [...(e.target.files ?? [])]
-          e.target.value = ''
-          if (importInto.current) void importMessages(files, importInto.current)
-        }}
-      />
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3 sm:px-0">
         {account.capabilities.submission && (
           <button

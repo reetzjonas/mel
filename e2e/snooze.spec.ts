@@ -59,7 +59,8 @@ test('a snoozed message leaves the inbox and comes back on top, unread', async (
 
   // Brought back by hand, from the message itself.
   await row.click()
-  await page.getByRole('button', { name: 'Snooze', exact: true }).click()
+  // The pane's own button: the row under the pointer has one as well.
+  await page.getByRole('article').getByRole('button', { name: 'Snooze' }).click()
   await when.getByRole('button', { name: /Tomorrow morning/ }).click()
   await expect(page.getByText(/^Snoozed until /)).toBeVisible()
   await expect(row).toBeHidden()
