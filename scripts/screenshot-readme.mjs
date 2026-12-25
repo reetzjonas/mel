@@ -491,7 +491,7 @@ async function signIdentity(apiUrl, accountId) {
   await setSignature(apiUrl, accountId, {
     id,
     textSignature: SIGNATURE,
-    htmlSignature: `<p>${SIGNATURE.replace('\n', '<br>')}</p>`,
+    htmlSignature: `<p>${SIGNATURE.replaceAll('\n', '<br>')}</p>`,
   })
   return { id, textSignature: textSignature ?? '', htmlSignature: htmlSignature ?? '' }
 }
