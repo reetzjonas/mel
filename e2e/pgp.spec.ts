@@ -348,11 +348,11 @@ test('an encrypted, signed message reaches the recipient readable only with thei
     timeout: 10_000,
   })
   await page.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.getByText('Sending in 10 s')).toHaveCount(0)
+  await expect(page.getByText(/^Sending in \d+ s$/)).toHaveCount(0)
   await page.getByPlaceholder('To', { exact: true }).fill(BOB[0])
   await expect(page.getByText(/^No OpenPGP key for/)).toHaveCount(0, { timeout: 10_000 })
   await page.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.getByText('Sending in 10 s')).toBeVisible()
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeVisible()
 
   // Bob's side, read with Bob's key outside mel.
   let emailId = ''
@@ -436,7 +436,7 @@ test('a signed message arrives with its signature intact', async ({ page, reques
   await page.keyboard.type('Unterschrieben, nicht verschlüsselt: Grüße!')
   await page.getByRole('button', { name: 'Sign', exact: true }).click()
   await page.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.getByText('Sending in 10 s')).toBeVisible()
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeVisible()
 
   const session = (await (
     await request.get('http://localhost:8080/jmap/session', { headers: bobHeaders })
@@ -600,7 +600,7 @@ test('an ordinary message carries the key in an Autocrypt header', async ({ page
   await page.locator('.ProseMirror').click()
   await page.keyboard.type('Ganz normal.')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.getByText('Sending in 10 s')).toBeVisible()
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeVisible()
 
   const { raw, destroy } = await rawAtBob(request, subject)
   try {

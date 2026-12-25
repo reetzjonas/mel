@@ -238,7 +238,7 @@ test('opens, pins and replies to an OpenSSL S/MIME message through Stalwart', as
     await expect(page.getByRole('button', { name: 'Save draft', exact: true })).toBeDisabled()
     await page.locator('.ProseMirror').fill(answer)
     await page.getByRole('button', { name: 'Send', exact: true }).click()
-    await expect(page.getByText('Sending in 10 s')).toBeVisible()
+    await expect(page.getByText(/^Sending in \d+ s$/)).toBeVisible()
 
     // Stalwart's subject index does not include the reply prefix.
     const delivery = await deliveredCopy(request, b, subject)

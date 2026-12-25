@@ -83,10 +83,10 @@ test('formatting toolbar output — bold, italic, a list and a link — survives
   await expect(page.getByRole('button', { name: 'Remove link' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.getByText('Sending in 10 s')).toBeVisible()
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeVisible()
   // The snackbar disappears when the undo window expires and sending begins.
   // Waiting for that state avoids guessing how long the browser timer needs.
-  await expect(page.getByText('Sending in 10 s')).toBeHidden({ timeout: 20_000 })
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeHidden({ timeout: 20_000 })
 
   const bobCtx = await browser.newContext()
   const bobPage = await bobCtx.newPage()
@@ -203,8 +203,8 @@ test('a picture in the text arrives inline, a file beside it as an attachment', 
   // Sent from the keyboard, without leaving the text.
   await editor.click()
   await page.keyboard.press('ControlOrMeta+Enter')
-  await expect(page.getByText('Sending in 10 s')).toBeVisible()
-  await expect(page.getByText('Sending in 10 s')).toBeHidden({ timeout: 20_000 })
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeVisible()
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeHidden({ timeout: 20_000 })
 
   await expect.poll(() => bodyStructureFor(subject), { timeout: 30_000 }).not.toBeNull()
   const structure = JSON.stringify(await bodyStructureFor(subject))
@@ -390,7 +390,7 @@ test('a recipient the server refuses is announced and named on the sent message 
   await page.locator('.ProseMirror').click()
   await page.keyboard.type('Nobody reads this.')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.getByText('Sending in 10 s')).toBeVisible()
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeVisible()
 
   // Said where it is seen, without opening Sent.
   await expect(page.getByText('Not delivered to nobody@localhost')).toBeVisible({ timeout: 30_000 })
@@ -449,7 +449,7 @@ test('a submission the server refuses is given up on, without a message per atte
   await page.locator('.ProseMirror').click()
   await page.keyboard.type('Never leaves.')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.getByText('Sending in 10 s')).toBeVisible()
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeVisible()
 
   // Given up on at once, not retried in the background.
   await expect(page.getByTestId('sync-status')).toContainText('could not be sent', {

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as german from './i18n/de'
 import * as english from './i18n/en'

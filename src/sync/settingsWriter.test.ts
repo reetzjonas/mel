@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { FileNode } from '../domain/file'
 import { ALL_SYNCED_FIELDS } from '../services/settings'

@@ -58,9 +58,12 @@ exceeded` — visible only as "the mail never arrives". Switched off for dev in
    database picks it up, and it needs a restart to reach the session object. The
    app still honours whatever a real server advertises.
 
-Also: `workers: 1`, and `mobile` sits behind `desktop` via `dependencies` — every spec
-drives the same account, so serial execution prevents parallel files from archiving
-each other's mail or changing the same calendar layout. **If something flickers again, check these classes first
+Also: `workers: 1` — every spec drives the same account, so serial execution prevents
+parallel files from archiving each other's mail or changing the same calendar layout.
+The projects run in the order they are listed and have no `dependencies`: `--shard`
+runs a dependency in full in every shard. CI splits the suite over two runners that way,
+each with a Stalwart of its own, so a spec must not rely on what a file before it left
+behind — it may have run on the other machine. **If something flickers again, check these classes first
 (account state, shared state, server limits) rather than assuming system load.**
 
 ## The reply-threading flake was a real bug (2026-09-11, fixed)
@@ -217,3 +220,11 @@ The month test did not reach the drag at all. The trace showed the created
 event in `CalendarEvent/changes`, but the source day already had three visible
 chips. The test now chooses source and destination cells with room and checks
 the exact destination and the source after undo.
+
+## The undo window is two seconds in here
+
+Sent mail waits on the device before it goes out, ten seconds unless Settings →
+Mail → Undo send says otherwise. `playwright.config.ts` stores a two-second wait
+in every context, so a spec that sends does not spend most of its time on it.
+Match the notice as `/^Sending in \d+ s$/` rather than by its number. The default
+is pinned in `services/send.test.ts` and `lib/undoSend.test.ts`.

@@ -143,7 +143,7 @@ test('reopen a saved draft, finish it and send it', async ({ page }) => {
   await page.keyboard.type(' Zweiter Satz.')
 
   await page.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.getByText('Sending in 10 s')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeVisible({ timeout: 10_000 })
   // Sending takes the draft with it: the message it was is gone from Drafts,
   // and no second copy is left behind by the autosave that created it.
   await expect(page.getByText(subject)).toHaveCount(0, { timeout: 20_000 })
@@ -209,7 +209,7 @@ test('a draft keeps its picture and its attachment, through reopening and sendin
   await expect(page.getByRole('dialog').getByText('liste.txt')).toBeVisible()
 
   await page.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.getByText('Sending in 10 s')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeVisible({ timeout: 10_000 })
   await expect(page.getByText(subject)).toHaveCount(0, { timeout: 25_000 })
 
   await page.getByRole('link', { name: 'Sent Items' }).click()

@@ -4,7 +4,10 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   test: {
-    environment: 'jsdom',
+    // Setting up jsdom took longer than running the tests, and most files never
+    // touch a DOM. One that does (localStorage counts) says so on its first
+    // line: `// @vitest-environment jsdom`.
+    environment: 'node',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     coverage: {

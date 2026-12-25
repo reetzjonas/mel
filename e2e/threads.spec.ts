@@ -18,10 +18,10 @@ async function closeSettings(page: Page) {
   await page.getByRole('button', { name: 'Close settings' }).click()
 }
 
-/** The 10s undo window plus delivery; the send itself only starts after it. */
+/** The undo window; the send itself only starts after it. */
 async function waitForSend(page: Page) {
-  await expect(page.getByText('Sending in 10 s')).toBeVisible()
-  await expect(page.getByText('Sending in 10 s')).toBeHidden({ timeout: 20_000 })
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeVisible()
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeHidden({ timeout: 20_000 })
 }
 
 /*

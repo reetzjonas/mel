@@ -16,7 +16,7 @@ Working and covered end to end: login (one form, autodiscovery — see
 `docs/notes/login-discovery.md`),
 delta sync (`Foo/changes` plus fallback), outbox with optimistic writes/undo/backoff,
 SSE push plus polling, compose (Tiptap, reply/forward with threading, attachments
-staged offline, 10s undo-send, draft autosave), search (Fastmail syntax → JMAP filter,
+staged offline, undo-send (10s by default, set in Settings → Mail), draft autosave), search (Fastmail syntax → JMAP filter,
 snippets with `<mark>`), shortcuts (`?` overlay), folder management, quick actions plus
 swipe and pull-to-refresh, contacts (RFC 9610, autocomplete while composing), calendar
 (month/agenda, DST-safe recurrence via rrule + Temporal), encryption
@@ -85,7 +85,9 @@ any one app's sidebar. Stalwart only reports a quota once one is configured, so
 
 Tests: 1249 Vitest + 123 Playwright (desktop + mobile; state-mutating specs are
 desktop-only, see `testIgnore` in playwright.config.ts). Fastmail mail interop
-confirmed by the user. `npx tsc -b` is the typecheck that runs — `tsc -p
+confirmed by the user. Vitest runs in
+Node; a test file that needs a DOM (localStorage counts) starts with
+`// @vitest-environment jsdom`. `npx tsc -b` is the typecheck that runs — `tsc -p
 tsconfig.json` is a no-op, since the root config is a solution file with
 references and no files of its own.
 

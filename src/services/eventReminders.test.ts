@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent, EventAlerts } from '../domain/calendar'
 import type { Note } from '../domain/note'

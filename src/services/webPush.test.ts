@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Transport } from '../providers/jmap/client/transport'
 import { createJmapWebPush } from '../providers/jmap/webPush'

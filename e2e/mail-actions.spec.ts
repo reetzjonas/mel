@@ -252,11 +252,11 @@ test('compose, send, and receive on the other account', async ({ page, browser }
   await page.locator('.ProseMirror').click()
   await page.keyboard.type('Hello Bob from the e2e test.')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.getByText('Sending in 10 s')).toBeVisible()
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeVisible()
 
   // Sending starts when the undo snackbar goes away; delivery is covered by
   // the recipient's subject assertion below.
-  await expect(page.getByText('Sending in 10 s')).toBeHidden({ timeout: 20_000 })
+  await expect(page.getByText(/^Sending in \d+ s$/)).toBeHidden({ timeout: 20_000 })
 
   const bobCtx = await browser.newContext()
   const bobPage = await bobCtx.newPage()

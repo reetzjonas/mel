@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../storage/db'
 import { openEnvelope, sealPlain } from '../storage/envelope'
