@@ -21,12 +21,14 @@ import {
   type ComposeField,
 } from './compose/composeForm'
 import { fieldRowClass } from './compose/fieldRow'
+import { Signature } from './compose/signature'
 import { RecipientRow } from './compose/RecipientRow'
 import { useComposeAttachments } from './compose/useComposeAttachments'
 import { useComposeForm } from './compose/useComposeForm'
 import { useComposeSend } from './compose/useComposeSend'
 import { useDraftAutosave } from './compose/useDraftAutosave'
 import { useQuotedOriginal } from './compose/useQuotedOriginal'
+import { useSignature } from './compose/useSignature'
 
 export function Compose({
   accountId,
@@ -73,6 +75,7 @@ export function Compose({
       StarterKit.configure({ link: { openOnClick: false } }),
       Placeholder.configure({ placeholder: t('compose.placeholder') }),
       InlineImage,
+      Signature,
       // Ahead of StarterKit's hard break, which claims Mod-Enter as well.
       Extension.create({
         name: 'sendShortcut',
@@ -119,6 +122,7 @@ export function Compose({
     onSelectionUpdate: () => setEditRevision((r) => r + 1),
   })
 
+  useSignature(editor, identity, init)
   const checkingOriginal = useQuotedOriginal(editor, init.quoteSource, dispatch)
   const draft = useDraftAutosave({
     accountId,

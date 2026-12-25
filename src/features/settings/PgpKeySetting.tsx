@@ -18,7 +18,7 @@ import {
   removeOwnKey,
   type SecretKeyCheck,
 } from '../../services/pgpKeys'
-import { getIdentities } from '../../services/send'
+import { getIdentities } from '../../services/identities'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Icon } from '../../ui/Icon'
 import { Tooltip } from '../../ui/Tooltip'

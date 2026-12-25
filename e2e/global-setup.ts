@@ -22,6 +22,7 @@ const ACCOUNTS = [
 
 const CORE = 'urn:ietf:params:jmap:core'
 const MAIL = 'urn:ietf:params:jmap:mail'
+const SUBMISSION = 'urn:ietf:params:jmap:submission'
 const CALENDARS = 'urn:ietf:params:jmap:calendars'
 const CONTACTS = 'urn:ietf:params:jmap:contacts'
 const FILENODE = 'urn:ietf:params:jmap:filenode'
@@ -246,6 +247,35 @@ async function resetAccount(user: string, pass: string) {
         [['Mailbox/set', { accountId: mailAcc, destroy: custom.map((b) => b.id) }, 'c0']],
       )
       removed.push(`${custom.length} folder(s)`)
+    }
+
+    // A leftover signature would end up in every message the other specs write.
+    const [own, ...added] = (
+      (
+        await jmap(
+          auth,
+          [CORE, SUBMISSION],
+          [['Identity/get', { accountId: mailAcc, ids: null }, 'c0']],
+        )
+      ).methodResponses[0]![1] as { list: Array<{ id: string }> }
+    ).list
+    if (own) {
+      await jmap(
+        auth,
+        [CORE, SUBMISSION],
+        [
+          [
+            'Identity/set',
+            {
+              accountId: mailAcc,
+              update: { [own.id]: { replyTo: null, textSignature: '', htmlSignature: '' } },
+              destroy: added.map((i) => i.id),
+            },
+            'c0',
+          ],
+        ],
+      )
+      if (added.length) removed.push(`${added.length} identity(ies)`)
     }
   }
 

@@ -6,7 +6,7 @@ import { db } from '../../storage/db'
 import { sealPlain } from '../../storage/envelope'
 
 let identities: Identity[] | Error = []
-vi.mock('../../services/send', () => ({
+vi.mock('../../services/identities', () => ({
   getIdentities: () =>
     identities instanceof Error ? Promise.reject(identities) : Promise.resolve(identities),
 }))

@@ -5,6 +5,22 @@ export interface Identity {
   name: string
   email: string
   replyTo: EmailAddress[] | null
+  /** Plain-text signature; empty when there is none. */
+  textSignature: string
+  /** The same signature as HTML; empty when only the plain text is set. */
+  htmlSignature: string
+  mayDelete: boolean
+}
+
+export interface IdentityEdit {
+  /** Omitted to create a new identity. */
+  id?: string
+  name: string
+  /** Fixed once created (RFC 8621 §6), so an update leaves it alone. */
+  email: string
+  replyTo: EmailAddress[] | null
+  /** Omitted to leave the stored signature as it is. */
+  signature?: { text: string; html: string }
 }
 
 export interface OutgoingAttachment {
@@ -26,6 +42,7 @@ export interface OutgoingAttachment {
 export interface OutgoingEmail {
   identityId: string
   from: EmailAddress
+  replyTo?: EmailAddress[] | null
   to: EmailAddress[]
   cc: EmailAddress[]
   bcc: EmailAddress[]

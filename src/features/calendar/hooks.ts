@@ -4,7 +4,7 @@ import type { Account } from '../../domain/account'
 import type { Calendar, CalendarEvent, EventNotification } from '../../domain/calendar'
 import { db } from '../../storage/db'
 import { openEnvelope } from '../../storage/envelope'
-import { getIdentities } from '../../services/send'
+import { getIdentities } from '../../services/identities'
 
 export function useCalendars(accountId: string | undefined): Calendar[] | undefined {
   return useLiveQuery(async () => {

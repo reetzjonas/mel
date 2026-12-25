@@ -177,6 +177,7 @@ export async function buildSmimeMessage(
   return message(
     {
       from: mail.from,
+      replyTo: mail.replyTo,
       to: mail.to,
       cc: mail.cc,
       subject: mail.subject,

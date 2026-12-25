@@ -63,7 +63,8 @@ export function ComposeToolbar({
   onInsertImage,
 }: {
   editor: Editor | null
-  onInsertImage: () => void
+  /** Omitted where the text cannot hold pictures. */
+  onInsertImage?: () => void
 }) {
   const [linkUrl, setLinkUrl] = useState<string | null>(null)
   if (!editor) return null
@@ -119,7 +120,9 @@ export function ComposeToolbar({
           onClick={() => editor.chain().focus().toggleBlockquote().run()}
         />
         <Divider />
-        <ToolbarButton icon="image" label={t('compose.insertImage')} onClick={onInsertImage} />
+        {onInsertImage && (
+          <ToolbarButton icon="image" label={t('compose.insertImage')} onClick={onInsertImage} />
+        )}
         {editor.isActive('link') ? (
           <ToolbarButton
             icon="unlink"

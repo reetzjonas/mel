@@ -926,8 +926,53 @@ describe('the addresses a message can be sent from', () => {
     })
 
     await expect(mail.identities()).resolves.toEqual([
-      { id: 'i1', name: '', email: 'alice@example.test', replyTo: null },
+      {
+        id: 'i1',
+        name: '',
+        email: 'alice@example.test',
+        replyTo: null,
+        textSignature: '',
+        htmlSignature: '',
+        mayDelete: true,
+      },
     ])
+  })
+
+  const edit = { name: 'Team', email: 'alice@example.test', replyTo: [] }
+
+  it('creates one, and never sends the fixed address with an update', async () => {
+    const { mail, sent } = serverAnswering({ 'Identity/set': {} })
+
+    await mail.saveIdentity({ ...edit, signature: { text: 'T', html: '<p>T</p>' } })
+    await mail.saveIdentity({ ...edit, id: 'i1' })
+
+    expect(sent[0]![1]['create']).toEqual({
+      i0: {
+        name: 'Team',
+        email: 'alice@example.test',
+        replyTo: null,
+        textSignature: 'T',
+        htmlSignature: '<p>T</p>',
+      },
+    })
+    // No signature given: the stored one must not be cleared by leaving it out.
+    expect(sent[1]![1]['update']).toEqual({ i1: { name: 'Team', replyTo: null } })
+  })
+
+  it('reports a refused change and a refused delete', async () => {
+    const refusal = { type: 'forbidden', description: 'no' }
+    const { mail } = serverAnswering({
+      'Identity/set': {
+        notCreated: { i0: refusal },
+        notUpdated: { i1: refusal },
+        notDestroyed: { i1: refusal },
+      },
+    })
+    const failure = { ...refusal, permanent: true }
+
+    await expect(mail.saveIdentity(edit)).resolves.toEqual(failure)
+    await expect(mail.saveIdentity({ ...edit, id: 'i1' })).resolves.toEqual(failure)
+    await expect(mail.destroyIdentity('i1')).resolves.toEqual(failure)
   })
 })
 
