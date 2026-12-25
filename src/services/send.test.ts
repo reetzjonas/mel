@@ -16,7 +16,10 @@ vi.mock('../sync/outbox', () => ({
     cancelled.push(seq)
     return Promise.resolve(true)
   },
+  performNow: (...a: unknown[]) => performNow(...a),
 }))
+const performNow = vi.fn(async (..._a: unknown[]) => {})
+vi.mock('../sync/engine', () => ({ syncAccount: () => Promise.resolve() }))
 
 const saveDraftOnServer = vi.fn(async (..._a: unknown[]) => 'new-draft' as string | null)
 let mailProvider: unknown
@@ -36,6 +39,7 @@ vi.mock('./pgpWrite', () => ({
 const {
   buildDraftInit,
   buildReply,
+  cancelScheduled,
   discardDraft,
   parseAddresses,
   quoteBlock,
@@ -493,6 +497,50 @@ describe('sending', () => {
       identityId: 'i1',
       from: { name: 'Alice', email: 'alice@example.test' },
     })
+  })
+})
+
+describe('sending later', () => {
+  const sendAt = new Date('2026-12-28T07:00:00Z')
+  beforeEach(async () => {
+    await putMailbox('mb-drafts', 'drafts')
+    await putMailbox('mb-sent', 'sent')
+  })
+
+  it('hands the message over at once, so a refused time is heard in the composer', async () => {
+    await sendMail(ACC, identity, { ...fields, draftId: 'draft-1', sendAt })
+    expect(enqueued).toEqual([])
+    expect(performNow).toHaveBeenCalledWith(
+      ACC,
+      expect.objectContaining({
+        kind: 'email.send',
+        draftId: 'draft-1',
+        sendAt: '2026-12-28T07:00:00.000Z',
+      }),
+    )
+
+    performNow.mockRejectedValueOnce(new Error('hold time exceeds maximum'))
+    await expect(sendMail(ACC, identity, { ...fields, sendAt })).rejects.toThrow('hold time')
+  })
+
+  it('dates an encrypted message at that time as well', async () => {
+    built.length = 0
+    await sendMail(ACC, identity, { ...fields, secure: { encrypt: true, sign: true }, sendAt })
+    expect(built[0]![4]).toEqual(sendAt)
+    expect(performNow).toHaveBeenCalledWith(
+      ACC,
+      expect.objectContaining({ kind: 'email.sendRaw', sendAt: sendAt.toISOString() }),
+    )
+  })
+
+  it('calls it off, naming the folder it is back in, or says it was too late', async () => {
+    const cancelSubmission = vi.fn(async () => null as unknown)
+    mailProvider = { cancelSubmission }
+    await expect(cancelScheduled(ACC, 's1')).resolves.toBe('mb-drafts')
+    expect(cancelSubmission).toHaveBeenCalledWith('s1', { drafts: 'mb-drafts', sent: 'mb-sent' })
+
+    cancelSubmission.mockResolvedValueOnce({ type: 'cannotUnsend', permanent: false })
+    await expect(cancelScheduled(ACC, 's1')).rejects.toThrow('cannotUnsend')
   })
 })
 

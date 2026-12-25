@@ -12,6 +12,7 @@ import { useConversation } from './readingPane/useConversation'
 import { useMessageBody } from './readingPane/useMessageBody'
 import { AutocryptNotice } from './AutocryptNotice'
 import { DeliveryNotice } from './DeliveryNotice'
+import { ScheduledNotice } from './ScheduledNotice'
 import { SecureNotice } from './SecureNotice'
 import { isSmimeKind } from './secureMessage'
 
@@ -109,6 +110,7 @@ export function ReadingPane({
         {renderSlots(slots.slice(0, splitAt))}
         <MessageHeader expanded={expanded} contacts={contacts} />
         <DeliveryNotice accountId={accountId} emailId={expanded.id} />
+        <ScheduledNotice accountId={accountId} emailId={expanded.id} />
         {secureView && secure.kind && (
           <SecureNotice
             accountId={accountId}

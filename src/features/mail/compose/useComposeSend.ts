@@ -3,14 +3,15 @@ import { useState } from 'react'
 import { useUi } from '../../../app/store'
 import type { ComposeInit } from '../../../domain/compose'
 import type { Identity } from '../../../domain/identity'
-import { t } from '../../../lib/i18n'
+import { currentLocale, t, tf } from '../../../lib/i18n'
+import { formatWhen } from '../../../lib/whenPresets'
 import type { SecureOptions } from '../../../domain/secureMail'
 import { SecureSendError } from '../../../services/pgpWrite'
 import { parseAddresses, sendMail } from '../../../services/send'
 import { secureProblemText } from '../secureSend'
 import { toOutgoingEmail, type ComposeForm } from './composeForm'
 
-/** Sends the form, closes the window and offers the 10 s undo. */
+/** Sends the form, now with the 10 s undo or at a later time, and closes the window. */
 export function useComposeSend({
   accountId,
   init,
@@ -38,8 +39,12 @@ export function useComposeSend({
   const { showSnackbar } = useUi()
   const [busy, setBusy] = useState(false)
 
-  async function send() {
+  async function send(sendAt?: Date) {
     if (checkingOriginal) return
+    if (sendAt && !navigator.onLine) {
+      onError(t('compose.scheduleOffline'))
+      return
+    }
     if (!parseAddresses(form.to).length) {
       onError(t('compose.missingRecipient'))
       return
@@ -56,8 +61,15 @@ export function useComposeSend({
         // Destroyed by the send once it is out, so an undo leaves it in place.
         draftId,
         secure,
+        sendAt,
       })
       onClose()
+      if (sendAt) {
+        showSnackbar({
+          message: tf('mail.scheduledFor', { when: formatWhen(sendAt, currentLocale) }),
+        })
+        return
+      }
       showSnackbar({
         message: t('mail.sending'),
         actionLabel: t('mail.undo'),
@@ -78,12 +90,13 @@ export function useComposeSend({
         problem?.kind === 'blindCopy'
       )
         return
+      const detail = e instanceof Error ? e.message : String(e)
       onError(
         problem
           ? secureProblemText(problem, secure.protocol)
-          : e instanceof Error
-            ? e.message
-            : String(e),
+          : sendAt
+            ? tf('compose.scheduleRefused', { detail })
+            : detail,
       )
     } finally {
       setBusy(false)

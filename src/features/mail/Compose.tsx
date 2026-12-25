@@ -8,11 +8,12 @@ import { DialogHeader } from '../../ui/DialogHeader'
 import { Icon } from '../../ui/Icon'
 import { Tooltip } from '../../ui/Tooltip'
 import { useMobileViewport, useModal } from '../../ui/useModal'
+import { WhenDialog } from '../../ui/WhenDialog'
 import { ComposeToolbar } from './ComposeToolbar'
 import { SecurityNotices, SecurityToggles } from './ComposeSecurity'
 import { useSecureProtocols } from './secureSend'
 import { InlineImage } from './composeImage'
-import { useCanSend } from './hooks'
+import { useCanSend, useMaxSendDelay } from './hooks'
 import { AttachmentList } from './compose/AttachmentList'
 import {
   allRecipients,
@@ -40,6 +41,9 @@ export function Compose({
   onClose: () => void
 }) {
   const canSend = useCanSend()
+  const maxSendDelay = useMaxSendDelay()
+  /** The latest moment that can be picked, fixed when the picker is opened. */
+  const [scheduleUntil, setScheduleUntil] = useState<Date | null>(null)
   const { form, dispatch, identities, identity } = useComposeForm(accountId, init)
   const protocols = useSecureProtocols(accountId, identity?.email)
   const secure = effectiveSecure(form, protocols ?? [])
@@ -396,6 +400,19 @@ export function Compose({
               <Icon name="paperclip" size={16} />
             </button>
           </Tooltip>
+          {canSend && maxSendDelay > 0 && (
+            <Tooltip label={t('compose.sendLater')}>
+              <button
+                type="button"
+                aria-label={t('compose.sendLater')}
+                disabled={busy || checkingOriginal}
+                onClick={() => setScheduleUntil(new Date(Date.now() + maxSendDelay * 1000))}
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-control p-2 text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50 sm:min-h-0 sm:min-w-0"
+              >
+                <Icon name="clock" size={16} />
+              </button>
+            </Tooltip>
+          )}
           {showSecurity && (
             <SecurityToggles
               value={secure}
@@ -452,6 +469,19 @@ export function Compose({
           </Tooltip>
         </footer>
       </div>
+      {/* Beside the window, not in it: Ctrl+Enter there sends at once. */}
+      {scheduleUntil && (
+        <WhenDialog
+          title={t('compose.sendLater')}
+          confirmLabel={t('compose.schedule')}
+          latest={scheduleUntil}
+          onClose={() => setScheduleUntil(null)}
+          onPick={(at) => {
+            setScheduleUntil(null)
+            void send(at)
+          }}
+        />
+      )}
     </div>
   )
 }

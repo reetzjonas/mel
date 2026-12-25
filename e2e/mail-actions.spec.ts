@@ -39,7 +39,9 @@ const test = base.extend<{
     const ids: string[] = []
     try {
       await runTest(async (role, from) => {
-        const { ids: [mailboxId] } = await call('Mailbox/query', { filter: { role } })
+        const {
+          ids: [mailboxId],
+        } = await call('Mailbox/query', { filter: { role } })
         expect(mailboxId, `Missing ${role} mailbox`).toBeTruthy()
         const tag = crypto.randomUUID()
         const subject = `Image probe ${tag}`
@@ -249,7 +251,7 @@ test('compose, send, and receive on the other account', async ({ page, browser }
   await page.getByPlaceholder('Subject', { exact: true }).fill(subject)
   await page.locator('.ProseMirror').click()
   await page.keyboard.type('Hello Bob from the e2e test.')
-  await page.getByRole('button', { name: 'Send' }).click()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText('Sending in 10 s')).toBeVisible()
 
   // Sending starts when the undo snackbar goes away; delivery is covered by

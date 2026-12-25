@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { deliveryProblems, hasFailure, type RecipientStatus, type Submission } from './submission'
+import {
+  deliveryProblems,
+  hasFailure,
+  isScheduled,
+  type RecipientStatus,
+  type Submission,
+} from './submission'
 
 const to = (
   email: string,
@@ -52,5 +58,15 @@ describe('deliveryProblems', () => {
     expect(hasFailure(sent([to('a@b.c', 'no')], 'canceled'))).toBe(false)
     expect(hasFailure(sent([to('a@b.c', 'no')]))).toBe(true)
     expect(hasFailure(sent([to('a@b.c', 'unknown')]))).toBe(false)
+  })
+})
+
+describe('isScheduled', () => {
+  it('is a send still pending with its time ahead', () => {
+    const at = Date.parse(sent([]).sendAt)
+    expect(isScheduled(sent([], 'pending'), at - 1)).toBe(true)
+    // Every message is pending for a moment on its way out.
+    expect(isScheduled(sent([], 'pending'), at)).toBe(false)
+    expect(isScheduled(sent([], 'canceled'), at - 1)).toBe(false)
   })
 })

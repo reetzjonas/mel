@@ -45,7 +45,7 @@ test('a reply joins the same conversation row, and the pane lists both messages'
   await page.getByPlaceholder('Subject', { exact: true }).fill(subject)
   await page.locator('.ProseMirror').click()
   await page.keyboard.type('first message')
-  await page.getByRole('button', { name: 'Send' }).click()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
   await waitForSend(page)
 
   const listed = page.getByTestId('thread-subject').filter({ hasText: subject })
@@ -56,7 +56,7 @@ test('a reply joins the same conversation row, and the pane lists both messages'
   await page.getByRole('button', { name: 'Reply', exact: true }).click()
   await page.locator('.ProseMirror').click()
   await page.keyboard.type('the answer')
-  await page.getByRole('button', { name: 'Send' }).click()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
   await waitForSend(page)
 
   // One row, not two: the reply joined the conversation instead of stacking a

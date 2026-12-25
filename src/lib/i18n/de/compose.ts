@@ -7,6 +7,12 @@ export const compose: Record<keyof typeof english, string> = {
   'compose.bcc': 'Bcc',
   'compose.subject': 'Betreff',
   'compose.send': 'Senden',
+  'compose.sendLater': 'Später senden',
+  'compose.schedule': 'Planen',
+  'compose.scheduleOffline':
+    'Geplante Mails hält der Server zurück — dafür braucht es eine Verbindung',
+  'compose.scheduleRefused':
+    'Der Server hat die Nachricht für diesen Zeitpunkt nicht angenommen. Ein früherer klappt vielleicht. ({detail})',
   'compose.attach': 'Datei anhängen',
   'compose.discard': 'Verwerfen',
   'compose.placeholder': 'Nachricht schreiben…',

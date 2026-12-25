@@ -9,7 +9,7 @@ import { dateBucket, formatListDate, type DateBucket } from '../../lib/dates'
 import { t, type MsgKey } from '../../lib/i18n'
 import { cleanPreview } from '../../lib/preview'
 import type { Selection } from '../../lib/selection'
-import { useContactsByEmail, useMailboxes, useUndeliveredIds, type ContactByEmail } from './hooks'
+import { useContactsByEmail, useMailboxes, useSubmissionMarks, type ContactByEmail } from './hooks'
 import { conversationItem, messageItem, type RowItem } from './rowItem'
 import { bulkArchive, bulkDelete, bulkNotSpam, bulkSetKeyword } from '../../services/mailActions'
 import { Avatar } from '../../ui/Avatar'
@@ -173,6 +173,7 @@ function Row({
   mailboxId,
   photos,
   undelivered,
+  scheduled,
   onToggleSelect,
   onOpen,
 }: {
@@ -191,6 +192,8 @@ function Row({
   photos: Map<string, ContactByEmail> | undefined
   /** A recipient refused one of the row's messages (issue #70). */
   undelivered: boolean
+  /** One of the row's messages is held by the server to go out later (issue #122). */
+  scheduled: boolean
   onToggleSelect: (extend: boolean) => void
   onOpen: () => void
 }) {
@@ -378,6 +381,11 @@ function Row({
                   <Icon name="warning" size={11} className="text-danger" />
                 </span>
               )}
+              {scheduled && (
+                <span role="img" aria-label={t('mail.scheduled')} title={t('mail.scheduled')}>
+                  <Icon name="clock" size={11} className="text-accent" />
+                </span>
+              )}
               {flagged && <Icon name="flag" size={11} className="text-honey" />}
               {item.hasAttachment && <Icon name="paperclip" size={11} />}
               {formatListDate(email.receivedAt)}
@@ -504,7 +512,7 @@ export function ThreadList({
   const navigate = useNavigate()
   const mailboxes = useMailboxes(accountId)
   const contacts = useContactsByEmail(accountId)
-  const undelivered = useUndeliveredIds(accountId)
+  const marks = useSubmissionMarks(accountId)
   const junkId = mailboxes?.find((m) => m.role === 'junk')?.id
   const selectedIds = useMemo(() => [...selection.selected], [selection.selected])
   // Memoised for the same reason `selected` above is a Set, not the array:
@@ -572,7 +580,8 @@ export function ThreadList({
             inJunk={Boolean(junkId && item.item.email.mailboxIds[junkId])}
             mailboxId={mailboxId}
             photos={contacts}
-            undelivered={Boolean(undelivered && item.item.ids.some((id) => undelivered.has(id)))}
+            undelivered={item.item.ids.some((id) => marks?.undelivered.has(id))}
+            scheduled={item.item.ids.some((id) => marks?.scheduled.has(id))}
             onToggleSelect={(extend) => selection.toggle(item.item.email.id, extend)}
             onOpen={() => open(item.item.email.id)}
           />

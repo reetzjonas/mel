@@ -26,7 +26,7 @@ export const mailHandlers = {
       const up = await mail.uploadBlob(data, type)
       a.blobId = up.blobId
     }
-    await mail.sendEmail(action.mail, action.mailboxIds)
+    await mail.sendEmail(action.mail, action.mailboxIds, action.sendAt)
     if (action.draftId) {
       // The message is out; failing here must not make the send run again.
       await mail.setEmails({}, [action.draftId]).catch(() => {})
@@ -39,7 +39,13 @@ export const mailHandlers = {
   },
   async 'email.sendRaw'({ accountId, conn, need }, action) {
     const mail = need(conn.mail, 'mail')
-    await mail.sendRawEmail(action.raw, action.envelope, action.identityId, action.mailboxIds)
+    await mail.sendRawEmail(
+      action.raw,
+      action.envelope,
+      action.identityId,
+      action.mailboxIds,
+      action.sendAt,
+    )
     if (action.draftId) {
       await mail.setEmails({}, [action.draftId]).catch(() => {})
       await db.emails.delete([accountId, action.draftId])

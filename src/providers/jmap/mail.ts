@@ -144,6 +144,23 @@ export function outgoingBody(mail: {
   }
 }
 
+/** The move that turns a draft into sent mail, or back. */
+function moveDraft(from: string, to: string, draft: true | null): Record<string, unknown> {
+  return { [`mailboxIds/${from}`]: null, [`mailboxIds/${to}`]: true, 'keywords/$draft': draft }
+}
+
+/** RFC 8621 envelope; with `sendAt` the server holds the message until then (RFC 4865). */
+function envelopeFor(mailFrom: string, rcptTo: string[], sendAt?: string) {
+  return {
+    mailFrom: {
+      email: mailFrom,
+      // Whole seconds: the parameter is an RFC 3339 time without a fraction.
+      ...(sendAt ? { parameters: { HOLDUNTIL: sendAt.replace(/\.\d+Z$/, 'Z') } } : {}),
+    },
+    rcptTo: rcptTo.map((email) => ({ email })),
+  }
+}
+
 /** JSON Email object for a new message, which starts out as a draft either way. */
 function buildDraftObject(
   mail: import('../../domain/identity').OutgoingEmail,
@@ -472,9 +489,11 @@ export function createJmapMail(
       return s.result.created?.['draft']?.id ?? null
     },
 
-    async sendEmail(mail, mailboxIds) {
+    async sendEmail(mail, mailboxIds, sendAt) {
       const create: Record<string, unknown> = {
         ...buildDraftObject(mail, mailboxIds.drafts),
+        // Dated when it goes out, not when it was written.
+        ...(sendAt ? { sentAt: sendAt } : {}),
         /*
          * asRaw, with the key cut by spaces rather than line breaks: Stalwart
          * folds a long raw value at its spaces, but turns line breaks of our
@@ -493,15 +512,22 @@ export function createJmapMail(
       const submit = b.call<SetResponse<unknown>>('EmailSubmission/set', {
         accountId,
         create: {
-          sub: { emailId: '#draft', identityId: mail.identityId },
-        },
-        onSuccessUpdateEmail: {
-          '#sub': {
-            [`mailboxIds/${mailboxIds.drafts}`]: null,
-            [`mailboxIds/${mailboxIds.sent}`]: true,
-            'keywords/$draft': null,
+          sub: {
+            emailId: '#draft',
+            identityId: mail.identityId,
+            // Left to the server for an immediate send; holding needs it spelled out.
+            ...(sendAt
+              ? {
+                  envelope: envelopeFor(
+                    mail.from.email,
+                    [...new Set([...mail.to, ...mail.cc, ...mail.bcc].map((a) => a.email))],
+                    sendAt,
+                  ),
+                }
+              : {}),
           },
         },
+        onSuccessUpdateEmail: { '#sub': moveDraft(mailboxIds.drafts, mailboxIds.sent, null) },
       })
       await b.send()
       await settleSubmission(
@@ -516,7 +542,7 @@ export function createJmapMail(
      * server-built path above. The envelope is spelled out because the
      * message has no Bcc header to take it from.
      */
-    async sendRawEmail(raw, envelope, identityId, mailboxIds) {
+    async sendRawEmail(raw, envelope, identityId, mailboxIds, sendAt) {
       const { blobId } = await this.uploadBlob(
         new TextEncoder().encode(raw).buffer as ArrayBuffer,
         'message/rfc822',
@@ -541,25 +567,30 @@ export function createJmapMail(
           sub: {
             emailId: '#draft',
             identityId,
-            envelope: {
-              mailFrom: { email: envelope.mailFrom },
-              rcptTo: envelope.rcptTo.map((email) => ({ email })),
-            },
+            envelope: envelopeFor(envelope.mailFrom, envelope.rcptTo, sendAt),
           },
         },
-        onSuccessUpdateEmail: {
-          '#sub': {
-            [`mailboxIds/${mailboxIds.drafts}`]: null,
-            [`mailboxIds/${mailboxIds.sent}`]: true,
-            'keywords/$draft': null,
-          },
-        },
+        onSuccessUpdateEmail: { '#sub': moveDraft(mailboxIds.drafts, mailboxIds.sent, null) },
       })
       await b.send()
       await settleSubmission(
         imported.result.created?.['draft']?.id,
         imported.result.notCreated?.['draft'] ?? submit.result.notCreated?.['sub'],
       )
+    },
+
+    async cancelSubmission(submissionId, mailboxIds) {
+      const b = new Batch(transport, USING_SUBMIT)
+      const s = b.call<SetResponse<unknown>>('EmailSubmission/set', {
+        accountId,
+        update: { [submissionId]: { undoStatus: 'canceled' } },
+        onSuccessUpdateEmail: {
+          [submissionId]: moveDraft(mailboxIds.sent, mailboxIds.drafts, true),
+        },
+      })
+      await b.send()
+      const err = s.result.notUpdated?.[submissionId]
+      return err ? toSetFailure(err, PERMANENT) : null
     },
 
     /*

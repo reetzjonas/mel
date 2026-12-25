@@ -317,6 +317,20 @@ describe('capabilitiesFor', () => {
     ).toBe(false)
   })
 
+  it('offers holding mail back only with both the SMTP extension and a delay', () => {
+    const delay = (submission: unknown) =>
+      capabilitiesFor(
+        session({
+          accounts: { a1: { accountCapabilities: { [Cap.submission]: submission } } } as never,
+        }),
+        'a1',
+      ).maxSendDelay
+    expect(delay({ maxDelayedSend: 600, submissionExtensions: { FUTURERELEASE: [] } })).toBe(600)
+    expect(delay({ maxDelayedSend: 600, submissionExtensions: { SIZE: [] } })).toBe(0)
+    expect(delay({ submissionExtensions: { FUTURERELEASE: [] } })).toBe(0)
+    expect(delay({})).toBe(0)
+  })
+
   it('cannot create calendars where there are no calendars', () => {
     expect(capabilitiesFor(session(), 'a1').calendarCreate).toBe(false)
   })

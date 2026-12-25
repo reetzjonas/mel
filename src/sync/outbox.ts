@@ -26,6 +26,8 @@ export type OutboxAction =
        * attaches, and an undone send should leave the draft where it was.
        */
       draftId?: string
+      /** ISO date the server is to hold the message until. */
+      sendAt?: string
     }
   | {
       /**
@@ -41,6 +43,7 @@ export type OutboxAction =
       draftId?: string
       /** Staged attachments the message was built from, dropped once it is out. */
       localKeys: string[]
+      sendAt?: string
     }
   | { kind: 'contact.create'; contact: Contact; tempId: string }
   | { kind: 'contact.update'; contact: Contact }
@@ -116,6 +119,16 @@ export async function enqueue(
   })
   scheduleFlush(accountId, opts?.delayMs ?? 0)
   return seq
+}
+
+/**
+ * Run an action now instead of queueing it, for the few whose refusal has to
+ * reach the person who asked while they are still there. Throws what the
+ * server said; nothing is retried.
+ */
+export async function performNow(accountId: string, action: OutboxAction): Promise<void> {
+  await execute(accountId, action)
+  void syncAccount(accountId).catch(() => {})
 }
 
 /** Cancel a queued action (undo-send during its delay window). */

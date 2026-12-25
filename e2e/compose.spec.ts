@@ -82,7 +82,7 @@ test('formatting toolbar output — bold, italic, a list and a link — survives
   await page.getByRole('dialog', { name: 'Add link' }).getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('button', { name: 'Remove link' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Send' }).click()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText('Sending in 10 s')).toBeVisible()
   // The snackbar disappears when the undo window expires and sending begins.
   // Waiting for that state avoids guessing how long the browser timer needs.
@@ -389,7 +389,7 @@ test('a recipient the server refuses is announced and named on the sent message 
   await page.getByPlaceholder('Subject', { exact: true }).fill(subject)
   await page.locator('.ProseMirror').click()
   await page.keyboard.type('Nobody reads this.')
-  await page.getByRole('button', { name: 'Send' }).click()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText('Sending in 10 s')).toBeVisible()
 
   // Said where it is seen, without opening Sent.
@@ -448,7 +448,7 @@ test('a submission the server refuses is given up on, without a message per atte
   await page.getByPlaceholder('Subject', { exact: true }).fill(subject)
   await page.locator('.ProseMirror').click()
   await page.keyboard.type('Never leaves.')
-  await page.getByRole('button', { name: 'Send' }).click()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText('Sending in 10 s')).toBeVisible()
 
   // Given up on at once, not retried in the background.
