@@ -8,13 +8,13 @@ something.
 They are a dialog now, opened over whatever the user was looking at, with the
 sections grouped into five tabs:
 
-| Tab | Contents |
-| --- | --- |
-| General | language, theme |
-| Mail | conversation view, remote images, vacation response |
-| Notifications | notification permission, Web Push |
-| Security | encryption at rest |
-| Account | account, resync, queued changes, server features, sign out |
+| Tab           | Contents                                                       |
+| ------------- | -------------------------------------------------------------- |
+| General       | language, theme                                                |
+| Mail          | undo send, conversation view, remote images, vacation response |
+| Notifications | notification permission, Web Push                              |
+| Security      | encryption at rest                                             |
+| Account       | account, resync, queued changes, server features, sign out     |
 
 ## Why the URL still carries it
 
@@ -31,7 +31,7 @@ A link from elsewhere can point at one section, not just a tab: `?at=sieve`
 alongside `?settings=mail`, validated against a closed list in `tabs.ts` for
 the same reason the tab is — it ends up in `getElementById`, and an open list
 would let a link claim to scroll somewhere that does not exist. Picking a tab
-by hand drops the anchor, since it described where the last *link* wanted to
+by hand drops the anchor, since it described where the last _link_ wanted to
 land.
 
 Scrolling to it is not one call. The panel scrolls rather than the page, and

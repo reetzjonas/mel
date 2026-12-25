@@ -181,7 +181,7 @@ finished message, which is ciphertext when encrypted, rather than the
 plaintext. The unlocked key also does not have to stay unlocked until a queue
 that is offline until tomorrow gets round to it. Attachments are read from
 the local stage, or downloaded when they only exist on the server (a
-forwarded file). The 10-second undo window is unchanged.
+forwarded file). The undo window is unchanged.
 
 **Compose.**
 

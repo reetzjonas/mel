@@ -26,6 +26,10 @@ export const settings = {
   'settings.conversations.off': 'Show every message on its own',
   'settings.conversations.hint':
     'A conversation counts every message of the exchange, including your own replies in Sent — only messages that live solely in Trash or Junk are left out. Actions on a list row apply to the messages in the folder you are looking at.',
+  'settings.undoSend': 'Undo send',
+  'settings.undoSend.seconds': '{seconds} seconds',
+  'settings.undoSend.hint':
+    'How long a message waits after you press Send before it goes out. Until then it can be taken back. Applies to this device.',
   'settings.privacy': 'Privacy',
   'settings.images.ask': 'Ask before loading remote images',
   'settings.images.always': 'Always load remote images',

@@ -6,7 +6,7 @@ export const mailList: Record<keyof typeof english, string> = {
   'mail.archived': 'Archiviert',
   'mail.archiveFailed': 'Archiv-Ordner konnte nicht angelegt werden',
   'mail.deleted': 'Gelöscht',
-  'mail.sending': 'Senden in 10 s',
+  'mail.sending': 'Senden in {seconds} s',
   'mail.sendCancelled': 'Senden abgebrochen',
   'mail.searchPlaceholder': 'Suchen — z. B. from: oder is:unread',
   'mail.searchNoResults': 'Keine Treffer',

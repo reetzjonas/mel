@@ -28,6 +28,7 @@ import { NotificationSetting } from './sections/NotificationSetting'
 import { Section } from './sections/Section'
 import { SyncSetting } from './sections/SyncSetting'
 import { ThemeSetting } from './sections/ThemeSetting'
+import { UndoSendSetting } from './sections/UndoSendSetting'
 import { VacationSetting } from './sections/VacationSetting'
 import { WebPushSetting } from './sections/WebPushSetting'
 import { SieveSetting } from './SieveSetting'
@@ -266,6 +267,11 @@ export function SettingsDialog({
                 {account?.capabilities.submission && (
                   <Section title={t('identity.section')}>
                     <IdentitySetting accountId={account.id} />
+                  </Section>
+                )}
+                {account?.capabilities.submission && (
+                  <Section title={t('settings.undoSend')}>
+                    <UndoSendSetting />
                   </Section>
                 )}
                 <Section title={t('settings.conversations')}>

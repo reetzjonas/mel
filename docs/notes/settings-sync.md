@@ -7,12 +7,12 @@ already use. Panel widths, the web-push device id, the notifications
 throttle cursor and the per-sender remote-image allow list deliberately do
 not; see "What syncs, and what does not" below.
 
-| Layer                                | Where                                                        |
-| ------------------------------------ | ------------------------------------------------------------ |
-| Local aggregation                    | `src/services/settings.ts`                                   |
-| Server write                         | `src/sync/settingsWriter.ts`                                 |
-| Server read / reconcile              | `src/sync/settings.ts`                                       |
-| Outbox action                        | `settings.save` in `src/sync/outbox.ts`                      |
+| Layer                                | Where                                                 |
+| ------------------------------------ | ----------------------------------------------------- |
+| Local aggregation                    | `src/services/settings.ts`                            |
+| Server write                         | `src/sync/settingsWriter.ts`                          |
+| Server read / reconcile              | `src/sync/settings.ts`                                |
+| Outbox action                        | `settings.save` in `src/sync/outbox.ts`               |
 | Files-browser hidden-file convention | `src/lib/fileTree.ts` (`isHidden`), `FileBrowser.tsx` |
 
 ## Automatic, not opt-in
@@ -53,6 +53,9 @@ something into `.mel/` by hand.
 
 - **Panel widths** — px values tied to _this_ screen; syncing them would
   fight a different monitor on the very next render.
+- **The undo-send window** (`lib/undoSend.ts`) — kept per device for now; the
+  e2e suite shortens it in its own browser, and a synced value from the shared
+  account would overwrite that.
 - **The web-push device id** — a device identity. Syncing it would mean two
   browsers fighting over one push subscription.
 - **The notifications throttle cursor** — bookkeeping, not a preference.

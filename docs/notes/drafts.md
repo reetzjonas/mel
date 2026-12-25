@@ -1,6 +1,6 @@
 # Drafts are reopened in the editor (not the reading pane)
 
-A draft used to be a dead end: the reading pane can only *show* a message, so a
+A draft used to be a dead end: the reading pane can only _show_ a message, so a
 saved draft could be looked at and deleted and nothing else. It still opens in
 the reading pane like every other message — **clicking the row deliberately
 does not open the editor** (tried, and the user asked for it back: a modal
@@ -17,14 +17,14 @@ body back into a `ComposeInit`. Four things that are easy to miss:
   so finishing a draft leaves one message, not a trail. Sending destroys it —
   but only once the message has gone out: the `email.send` outbox action
   carries `draftId` and destroys it after the submission succeeded. Destroying
-  it at the moment Send was pressed (as before) ran *ahead* of the send, which
-  waits out the 10 s undo window while a destroy does not — so a send that
+  it at the moment Send was pressed (as before) ran _ahead_ of the send, which
+  waits out the undo window while a destroy does not — so a send that
   attached the draft's own parts could find them gone, and an undone send had
   already lost the draft.
 - **Bcc only exists in the body.** It is not part of a delivered message, so it
   is deliberately not in the header property set — `EMAIL_BODY_PROPS` asks for
   `bcc` (and `inReplyTo`, for a draft that answers something) and `EmailBody`
-  carries both as *optional* fields, since bodies cached before this have
+  carries both as _optional_ fields, since bodies cached before this have
   neither.
 - **Plain text becomes paragraphs, not `<pre>`.** `bodyAsHtml()` (quoting) and
   `draftBodyHtml()` (editing) differ on purpose: Tiptap turns a `<pre>` into a
@@ -41,7 +41,7 @@ body back into a `ComposeInit`. Four things that are easy to miss:
   written onto the composer's object, so later autosaves reuse it; the local
   copy stays until the send, which uploads it afresh (a blob nothing refers to
   may have expired from the server by then).
-- **There is an icon-only Save button at the right end of the footer** (opposite the attach button), and the footer says *which* state it
+- **There is an icon-only Save button at the right end of the footer** (opposite the attach button), and the footer says _which_ state it
   is in ("Unsaved changes" / "Draft saved"). The autosave does work — verified
   against the real server — but it only fires 2.5 s after the last change and
   showed nothing until it did, so closing the window inside that gap dropped
@@ -87,7 +87,7 @@ message being answered was silently dropped (#49).
 
 It now returns `quoteSource` instead of `quotedHtml` when the body is missing:
 the account, the header and the mode. The composer opens at once, fetches the
-body itself, and appends the quote at the *end* of the document with
+body itself, and appends the quote at the _end_ of the document with
 `updateSelection: false` — below whatever has been typed in the meantime, and
 without moving the cursor out from under the writer. If the fetch fails there
 is no message: the reply still goes out, just unquoted, and an error in a

@@ -4,7 +4,7 @@ export const mailList = {
   'mail.archived': 'Archived',
   'mail.archiveFailed': 'Could not create an Archive folder',
   'mail.deleted': 'Deleted',
-  'mail.sending': 'Sending in 10 s',
+  'mail.sending': 'Sending in {seconds} s',
   'mail.sendCancelled': 'Sending cancelled',
   'mail.searchPlaceholder': 'Search — try from: or is:unread',
   'mail.searchNoResults': 'No results',

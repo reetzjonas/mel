@@ -7,6 +7,7 @@ import { smimeKind } from '../domain/smime'
 import { sanitizeMailHtml } from '../lib/htmlSanitize'
 import type { MimeAttachment } from '../lib/mimeBuild'
 import { inlineAttachments, inlineParts, partCid } from '../lib/inlineImages'
+import { undoSendSeconds } from '../lib/undoSend'
 import { db } from '../storage/db'
 import { roleMailboxId } from '../storage/mailboxes'
 import { openEnvelope, sealPlain } from '../storage/envelope'
@@ -14,8 +15,6 @@ import { connectionFor } from '../sync/connections'
 import { syncAccount } from '../sync/engine'
 import { cancel, enqueue, performNow, type OutboxAction } from '../sync/outbox'
 import { ownAutocryptKeydata } from './autocrypt'
-
-const UNDO_SEND_MS = 10_000
 
 /**
  * Store the file locally; upload happens at send time (works offline). With a
@@ -46,6 +45,8 @@ export async function stageAttachment(
 }
 
 export interface SendResult {
+  /** How long the message can still be taken back; 0 once the server has it. */
+  undoSeconds: number
   /** Cancels the send while it is still in its undo window. */
   undo: () => Promise<boolean>
 }
@@ -62,10 +63,11 @@ async function submit(
 ): Promise<SendResult> {
   if (action.sendAt) {
     await performNow(accountId, action)
-    return { undo: () => Promise.resolve(false) }
+    return { undoSeconds: 0, undo: () => Promise.resolve(false) }
   }
-  const seq = await enqueue(accountId, action, { delayMs: UNDO_SEND_MS })
-  return { undo: () => cancel(seq) }
+  const undoSeconds = undoSendSeconds()
+  const seq = await enqueue(accountId, action, { delayMs: undoSeconds * 1000 })
+  return { undoSeconds, undo: () => cancel(seq) }
 }
 
 /** Calls off a scheduled message; it goes back to Drafts. Throws when it is already out. */

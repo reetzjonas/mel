@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EmailBody, EmailBodyPart, EmailHeader } from '../domain/email'
 import type { Identity } from '../domain/identity'
@@ -470,6 +471,18 @@ describe('sending', () => {
 
     await undo()
     expect(cancelled).toEqual([1])
+  })
+
+  it('waits as long as the setting says, and tells the caller', async () => {
+    await putMailbox('mb-drafts', 'drafts')
+    await putMailbox('mb-sent', 'sent')
+    localStorage.setItem('mel:undo-send', '30')
+
+    const { undoSeconds } = await sendMail(ACC, identity, fields)
+    localStorage.removeItem('mel:undo-send')
+
+    expect(enqueued[0]![1]).toEqual({ delayMs: 30_000 })
+    expect(undoSeconds).toBe(30)
   })
 
   it('names the draft it was written in, for the send to destroy once it is out', async () => {

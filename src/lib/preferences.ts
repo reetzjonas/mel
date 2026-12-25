@@ -16,6 +16,7 @@ export const PREF = {
   lang: 'mel:lang',
   conversations: 'mel:conversations',
   images: 'mel:images',
+  undoSend: 'mel:undo-send',
   showHiddenFiles: 'mel:files:showHidden',
   pushDeviceId: 'mel:pushDeviceId',
 } as const

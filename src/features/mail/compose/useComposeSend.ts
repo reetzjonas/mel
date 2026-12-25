@@ -11,7 +11,7 @@ import { parseAddresses, sendMail } from '../../../services/send'
 import { secureProblemText } from '../secureSend'
 import { toOutgoingEmail, type ComposeForm } from './composeForm'
 
-/** Sends the form, now with the 10 s undo or at a later time, and closes the window. */
+/** Sends the form, now with the undo window or at a later time, and closes the window. */
 export function useComposeSend({
   accountId,
   init,
@@ -70,15 +70,18 @@ export function useComposeSend({
         })
         return
       }
-      showSnackbar({
-        message: t('mail.sending'),
-        actionLabel: t('mail.undo'),
-        action: () => {
-          void result.undo().then((ok) => {
-            if (ok) showSnackbar({ message: t('mail.sendCancelled') }, 4000)
-          })
+      showSnackbar(
+        {
+          message: tf('mail.sending', { seconds: String(result.undoSeconds) }),
+          actionLabel: t('mail.undo'),
+          action: () => {
+            void result.undo().then((ok) => {
+              if (ok) showSnackbar({ message: t('mail.sendCancelled') }, 4000)
+            })
+          },
         },
-      })
+        result.undoSeconds * 1000,
+      )
     } catch (e) {
       const problem = e instanceof SecureSendError ? e.problem : null
       // A missing key or a locked one is already said, live, by the notice

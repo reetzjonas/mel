@@ -28,6 +28,10 @@ export const settings: Record<keyof typeof english, string> = {
   'settings.conversations.off': 'Jede Nachricht einzeln zeigen',
   'settings.conversations.hint':
     'Eine Unterhaltung zählt alle Nachrichten des Austauschs mit, auch deine eigenen Antworten in „Gesendet“ — ausgenommen sind nur Nachrichten, die ausschließlich im Papierkorb oder im Spam liegen. Aktionen an einer Listenzeile betreffen die Nachrichten im gerade geöffneten Ordner.',
+  'settings.undoSend': 'Senden rückgängig machen',
+  'settings.undoSend.seconds': '{seconds} Sekunden',
+  'settings.undoSend.hint':
+    'Wie lange eine Nachricht nach dem Klick auf Senden wartet, bevor sie hinausgeht. Bis dahin lässt sie sich zurückholen. Gilt für dieses Gerät.',
   'settings.privacy': 'Privatsphäre',
   'settings.images.ask': 'Vor dem Laden externer Bilder fragen',
   'settings.images.always': 'Externe Bilder immer laden',
