@@ -114,6 +114,7 @@ export function CalendarSidebar({
   onSearch,
   upcoming,
   onPickUpcoming,
+  onImport,
 }: {
   calendars: Calendar[]
   hidden: ReadonlySet<string>
@@ -127,6 +128,8 @@ export function CalendarSidebar({
   onSearch: (value: string) => void
   upcoming: UpcomingRow[]
   onPickUpcoming: (start: Date) => void
+  /** Absent where the server cannot read .ics files. */
+  onImport?: () => void
 }) {
   return (
     <>
@@ -162,6 +165,17 @@ export function CalendarSidebar({
           hidden={hidden.has(BIRTHDAY_CALENDAR_ID)}
           onToggle={() => onToggle(BIRTHDAY_CALENDAR_ID)}
         />
+      )}
+
+      {onImport && (
+        <button
+          type="button"
+          onClick={onImport}
+          className="flex min-h-11 items-center gap-2 rounded-control px-2.5 text-left text-[13px] text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink lg:min-h-[34px]"
+        >
+          <Icon name="upload" size={13} />
+          {t('cal.import')}
+        </button>
       )}
 
       <div className="mt-3 flex flex-col gap-2 border-t border-line px-2.5 pt-3">

@@ -168,26 +168,23 @@ function parseRule(value: string): RecurrenceRule | null {
     if (until) rule.until = until.local
   }
   if (parts['BYDAY']) {
-    // "-1SU" (last Sunday) keeps only its day code: the nth-of-period half has
-    // no home in our rule, and dropping it repeats weekly instead of wrongly.
     const days = parts['BYDAY']
       .split(',')
-      .map((d) =>
-        d
-          .trim()
-          .replace(/^[+-]?\d+/, '')
-          .toLowerCase(),
-      )
-      .filter((d) => /^(mo|tu|we|th|fr|sa|su)$/.test(d))
+      .map((d) => d.trim().replace(/^\+/, '').toLowerCase())
+      .filter((d) => /^(-?\d+)?(mo|tu|we|th|fr|sa|su)$/.test(d))
     if (days.length) rule.byDay = days
   }
-  if (parts['BYMONTHDAY']) {
-    const days = parts['BYMONTHDAY']
+  const numbers = (value: string | undefined) =>
+    (value ?? '')
       .split(',')
       .map((d) => Number(d.trim()))
       .filter((d) => Number.isInteger(d) && d !== 0)
-    if (days.length) rule.byMonthDay = days
-  }
+  const monthDays = numbers(parts['BYMONTHDAY'])
+  if (monthDays.length) rule.byMonthDay = monthDays
+  const months = numbers(parts['BYMONTH'])
+  if (months.length) rule.byMonth = months.map(String)
+  const positions = numbers(parts['BYSETPOS'])
+  if (positions.length) rule.bySetPosition = positions
   return rule
 }
 

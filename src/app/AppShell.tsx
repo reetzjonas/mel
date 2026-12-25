@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { ReauthPrompt } from '../features/auth/ReauthPrompt'
 import { Compose } from '../features/mail/Compose'
+import { OpenedFiles } from './OpenedFiles'
 import { HelpOverlay } from '../features/mail/HelpOverlay'
 import { useAppBadge } from '../features/mail/appBadge'
 import { useAccounts } from '../features/mail/hooks'
@@ -307,6 +308,7 @@ export function AppShell() {
           onClose={dismissCompose}
         />
       )}
+      {account && <OpenedFiles account={account} />}
       {settings.tab && (
         <SettingsDialog
           tab={settings.tab}

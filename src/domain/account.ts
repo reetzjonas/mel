@@ -33,6 +33,8 @@ export interface AccountCapabilities {
   calendars: boolean
   /** The server lets this account create calendars (`mayCreateCalendar`, true unless it says no). */
   calendarCreate: boolean
+  /** The server reads .ics files, so events can be imported from them. */
+  eventImport: boolean
   sieve: boolean
   vacation: boolean
   /** Server-side file storage (JMAP FileNode). */

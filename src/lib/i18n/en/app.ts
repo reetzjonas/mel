@@ -1,4 +1,5 @@
 export const app = {
+  'app.cannotOpenFile': 'mel cannot open this file',
   'app.mail': 'Mail',
   'app.calendar': 'Calendar',
   'app.contacts': 'Contacts',

@@ -74,6 +74,12 @@ export function useCanSendReceipts(): boolean {
   return accounts?.[0]?.capabilities.readReceipts ?? false
 }
 
+/** Whether the server reads .ics files, which is what offers importing one. */
+export function useCanImportEvents(): boolean {
+  const accounts = useAccounts()
+  return accounts?.[0]?.capabilities.eventImport ?? false
+}
+
 /** Whether the server takes filter rules, which is what offers them anywhere. */
 export function useCanFilter(): boolean {
   const accounts = useAccounts()

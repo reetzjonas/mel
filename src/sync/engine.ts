@@ -61,7 +61,8 @@ const MODEL_VERSION: Record<string, number> = {
   FileNode: 3,
   // 2: recurrenceOverrides, so cached series carry their per-occurrence edits.
   // 3: meeting link, free/busy, privacy, categories and links (attachments).
-  CalendarEvent: 3,
+  // 4: which week, month and position a rule means ("the second Monday").
+  CalendarEvent: 4,
 }
 
 function modelVersion(collection: string): number {

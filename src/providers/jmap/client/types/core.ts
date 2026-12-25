@@ -7,6 +7,7 @@ export const Cap = {
   vacation: 'urn:ietf:params:jmap:vacationresponse',
   contacts: 'urn:ietf:params:jmap:contacts',
   calendars: 'urn:ietf:params:jmap:calendars',
+  calendarsParse: 'urn:ietf:params:jmap:calendars:parse',
   sieve: 'urn:ietf:params:jmap:sieve',
   mdn: 'urn:ietf:params:jmap:mdn',
   blob: 'urn:ietf:params:jmap:blob',

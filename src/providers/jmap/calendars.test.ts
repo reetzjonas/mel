@@ -662,6 +662,72 @@ function serverAnswering(byName: Record<string, unknown>) {
   return { provider: createJmapCalendars(transport, 'acc1'), sent }
 }
 
+describe('a rule that means one week of the month', () => {
+  it('is read and written back unchanged', () => {
+    const recurrenceRule = {
+      frequency: 'yearly',
+      byDay: [{ day: 'th', nthOfPeriod: 4 }, { day: 'fr', nthOfPeriod: -1 }, { day: 'mo' }],
+      byMonth: ['11'],
+      bySetPosition: [1],
+    }
+    const e = toEvent({ ...base, recurrenceRule })
+    expect(e.recurrenceRule?.byDay).toEqual(['4th', '-1fr', 'mo'])
+    expect(fromEvent(e)['recurrenceRule']).toMatchObject(recurrenceRule)
+  })
+})
+
+describe('events from an .ics file', () => {
+  const raw = {
+    '@type': 'Event',
+    id: null,
+    calendarIds: null,
+    isOrigin: null,
+    uid: 'u1',
+    title: 'Board',
+    start: '2027-01-11T10:00:00',
+    duration: 'PT1H',
+    recurrenceRule: { frequency: 'monthly', byDay: [{ day: 'mo', nthOfPeriod: 2 }] },
+    organizerCalendarAddress: 'mailto:bob@localhost',
+    participants: { p: { calendarAddress: 'mailto:bob@localhost', roles: { owner: true } } },
+  }
+
+  it('are read without the to-dos beside them, and null when the file is none', async () => {
+    const { provider } = serverAnswering({
+      'CalendarEvent/parse': { parsed: { b1: [raw, { '@type': 'Task', title: 'Milk' }] } },
+    })
+    const events = await provider.parseEvents('b1')
+    expect(events!.map((e) => e.event.title)).toEqual(['Board'])
+
+    const none = serverAnswering({ 'CalendarEvent/parse': { notParsable: ['b1'] } })
+    await expect(none.provider.parseEvents('b1')).resolves.toBeNull()
+  })
+
+  it('are stored as the file has them, but nobody in them is written to', async () => {
+    const { provider, sent } = serverAnswering({
+      'CalendarEvent/set': {
+        created: { e0: { id: 'new' } },
+        notCreated: { e1: { type: 'invalidProperties', description: 'exists' } },
+      },
+    })
+    const item = { event: toEvent(raw as never), raw }
+    await expect(provider.importEvents([item, item], 'cal')).resolves.toEqual([
+      null,
+      { type: 'invalidProperties', description: 'exists', permanent: true },
+    ])
+    const args = sent[0]![1]
+    expect(args['sendSchedulingMessages']).toBe(false)
+    expect((args['create'] as Record<string, unknown>)['e0']).toEqual({
+      '@type': 'Event',
+      uid: 'u1',
+      title: 'Board',
+      start: '2027-01-11T10:00:00',
+      duration: 'PT1H',
+      recurrenceRule: raw.recurrenceRule,
+      calendarIds: { cal: true },
+    })
+  })
+})
+
 describe('syncing calendars and their events', () => {
   it('asks for everything at once when there is no state yet', async () => {
     const { provider, sent } = serverAnswering({

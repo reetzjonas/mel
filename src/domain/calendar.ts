@@ -14,9 +14,17 @@ export interface RecurrenceRule {
   count?: number
   /** Local date-time, like JSCalendar `until`. */
   until?: string
-  /** Two-letter day codes (mo, tu, …). */
+  /**
+   * Two-letter day codes (mo, tu, …), with the week in front where only one
+   * counts: "2mo" is the second Monday of the month or year, "-1fr" the last
+   * Friday.
+   */
   byDay?: string[]
   byMonthDay?: number[]
+  /** Months the rule is limited to, "1" to "12". */
+  byMonth?: string[]
+  /** Which of the days found in a period count: -1 is the last one. */
+  bySetPosition?: number[]
 }
 
 /**
@@ -154,6 +162,17 @@ export interface CalendarEvent {
    * else organizes it — we may RSVP, but not edit or invite.
    */
   isOrganizerCopy: boolean
+}
+
+/** An event read from an .ics file, not in any calendar yet. */
+export interface ImportableEvent {
+  /** For showing it, and for recognising one that is here already. */
+  event: CalendarEvent
+  /**
+   * All the file says, in the provider's own form. Importing writes this one,
+   * since `event` leaves out whatever mel has no field for.
+   */
+  raw: Record<string, unknown>
 }
 
 export interface Occurrence {

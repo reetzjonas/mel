@@ -98,6 +98,19 @@ describe('ruleOf', () => {
     })
   })
 
+  it('keeps the parts of a rule that have no control', () => {
+    const base: RecurrenceRule = {
+      frequency: 'yearly',
+      byDay: ['4th'],
+      byMonth: ['11'],
+      bySetPosition: [1],
+    }
+    expect(ruleOf({ ...formOf(base, START), interval: 2 }, START, base)).toEqual({
+      ...base,
+      interval: 2,
+    })
+  })
+
   it('drops byMonthDay when the frequency changes', () => {
     const base: RecurrenceRule = { frequency: 'monthly', byMonthDay: [15] }
     const form: RepeatForm = { ...formOf(base, START), frequency: 'yearly' }

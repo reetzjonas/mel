@@ -1,6 +1,11 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { useUi } from '../../../app/store'
-import { isMessageFile, type EmailBody, type EmailHeader } from '../../../domain/email'
+import {
+  isCalendarFile,
+  isMessageFile,
+  type EmailBody,
+  type EmailHeader,
+} from '../../../domain/email'
 import { hasRemoteContent, mailFrameDoc, textFrameDoc } from '../../../lib/htmlSanitize'
 import {
   inlineParts,
@@ -14,6 +19,7 @@ import { smimeMachinery } from '../../../domain/smime'
 import { isSmimeKind } from '../secureMessage'
 import { useImagePolicy } from '../../../lib/imagePolicy'
 import { normalizeImageSender, setImageSender } from '../../../services/imageSenders'
+import { useCanImportEvents } from '../hooks'
 import { useImageSenders } from '../useImageSenders'
 import { useInlineImageUrls } from '../inlineImageUrls'
 import { UnsubscribeBar } from '../UnsubscribeBar'
@@ -30,6 +36,9 @@ import {
 import type { SecureState } from '../secureMessage'
 import { useFrameTheme } from './useFrameTheme'
 
+const ImportEventsDialog = lazy(() =>
+  import('../../calendar/ImportEventsDialog').then((m) => ({ default: m.ImportEventsDialog })),
+)
 // Lazy, since it renders a MessageContent itself.
 const MessageFileDialog = lazy(() =>
   import('../MessageFileDialog').then((m) => ({ default: m.MessageFileDialog })),
@@ -54,6 +63,8 @@ export function MessageContent({
 }) {
   const showSnackbar = useUi((s) => s.showSnackbar)
   const [messageFile, setMessageFile] = useState<string | null>(null)
+  const [eventFile, setEventFile] = useState<string | null>(null)
+  const canImportEvents = useCanImportEvents()
   const secureView = secure.view
   const opened =
     secureView !== 'pending' && secureView?.state === 'open' ? secureView.content : null
@@ -254,7 +265,14 @@ export function MessageContent({
                     onClick={() =>
                       isMessageFile(a)
                         ? setMessageFile(a.blobId)
-                        : void openAttachment(accountId, a.blobId!, a.type, a.name ?? 'attachment')
+                        : canImportEvents && isCalendarFile(a)
+                          ? setEventFile(a.blobId)
+                          : void openAttachment(
+                              accountId,
+                              a.blobId!,
+                              a.type,
+                              a.name ?? 'attachment',
+                            )
                     }
                     className="flex items-center gap-1.5 py-1.5 pr-1.5 pl-3 transition-colors hover:text-accent"
                   >
@@ -282,11 +300,20 @@ export function MessageContent({
           )}
         </footer>
       )}
+      {eventFile && (
+        <Suspense fallback={null}>
+          <ImportEventsDialog
+            accountId={accountId}
+            source={eventFile}
+            onClose={() => setEventFile(null)}
+          />
+        </Suspense>
+      )}
       {messageFile && (
         <Suspense fallback={null}>
           <MessageFileDialog
             accountId={accountId}
-            blobId={messageFile}
+            source={messageFile}
             onClose={() => setMessageFile(null)}
           />
         </Suspense>

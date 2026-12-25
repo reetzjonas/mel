@@ -158,6 +158,7 @@ describe('scheduleSettingsSync', () => {
             contacts: true,
             calendars: true,
             calendarCreate: true,
+            eventImport: false,
             sieve: false,
             vacation: false,
             files: filesCapability,

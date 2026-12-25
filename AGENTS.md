@@ -132,6 +132,8 @@ working on that specific feature, not on every session:
   `$mdnsent` too): `docs/notes/read-receipts.md`
 - **Messages as files / .eml** (attached ones open in the app, import from disk,
   why remote images stay blocked): `docs/notes/message-files.md`
+- **Importing .ics** (why the parsed original is stored and not mel's own
+  model, why nobody is invited): `docs/notes/calendar-import.md`
 - **Design system** (OKLCH tokens, scrollbar behaviour, hover-height rule):
   `docs/notes/design-system.md`
 - **Drag and drop** (mail onto folders, folders into folders, events on the
@@ -163,7 +165,7 @@ working on that specific feature, not on every session:
   unencrypted-only, how the service worker reads IndexedDB without Dexie):
   `docs/notes/push-notifications.md`
 - **PWA integration** (the `/compose` entry point behind mailto and share, the
-  RFC 6068 plus-address trap, the icon badge, why there are no file handlers):
+  RFC 6068 plus-address trap, the icon badge, how opened files arrive):
   `docs/notes/pwa-integration.md`
 - **Deployment** (nginx-unprivileged, CORS vs same-origin, CI): `docs/notes/deployment.md`
 - **OpenPGP** (issue #63): public keys on contact cards (with fingerprint),

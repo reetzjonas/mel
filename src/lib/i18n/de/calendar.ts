@@ -1,6 +1,22 @@
 import type { calendar as english } from '../en/calendar'
 
 export const calendar: Record<keyof typeof english, string> = {
+  'cal.import': '.ics importieren…',
+  'cal.import.title': 'Termine importieren',
+  'cal.import.choose': '.ics-Datei wählen',
+  'cal.import.drop': '.ics-Datei loslassen, um ihre Termine zu importieren',
+  'cal.import.busy': 'Einen Moment…',
+  'cal.import.found': 'Gefundene Termine: {n}',
+  'cal.import.repeats': 'wiederholt sich',
+  'cal.import.more': 'und {n} weitere',
+  'cal.import.attendees': 'Teilnehmer werden weggelassen, damit niemand eine Einladung erhält.',
+  'cal.import.start': 'Importieren',
+  'cal.import.done': 'Importierte Termine: {n}',
+  'cal.import.known': 'Schon in einem Kalender: {n}',
+  'cal.import.refused': 'Vom Server abgelehnt',
+  'cal.import.nothing': 'Diese Datei enthält keine Termine oder ist beschädigt.',
+  'cal.import.failed': 'Der Import ist fehlgeschlagen: {reason}',
+  'cal.import.close': 'Schließen',
   'cal.loading': 'Kalender werden geladen…',
   'cal.today': 'Heute',
   'cal.previous': 'Vorheriger Zeitraum',

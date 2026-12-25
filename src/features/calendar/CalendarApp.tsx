@@ -42,6 +42,9 @@ import { CalendarDialog } from './CalendarDialog'
 import { SidebarSheet } from '../../ui/SidebarSheet'
 import { CalendarSidebar } from './CalendarSidebar'
 import { EventDialog } from './EventDialog'
+import { ImportEventsDialog } from './ImportEventsDialog'
+import { FileDropHint } from '../../ui/FileDropHint'
+import { useFileDrop } from '../../ui/useFileDrop'
 import { useCalendars, useEventNotifications, useEvents, useSelfIdentity } from './hooks'
 import { MonthGrid } from './MonthGrid'
 import { NotificationsDialog } from './NotificationsDialog'
@@ -83,6 +86,10 @@ export function CalendarApp() {
   const [showSidebar, setShowSidebar] = useState(false)
   /** The calendar-list dialog: a calendar to edit, 'new' for a fresh one. */
   const [calendarDialog, setCalendarDialog] = useState<Calendar | 'new' | null>(null)
+  /** The import dialog: with a dropped file, or 'choose' to ask for one. */
+  const [importing, setImporting] = useState<File | 'choose' | null>(null)
+  const canImport = account?.capabilities.eventImport ?? false
+  const drop = useFileDrop(canImport ? ([file]) => setImporting(file ?? null) : null)
   const sidebarPanel = usePanelWidth('calendar-sidebar', SIDEBAR_LIMITS)
   const sidebarRef = useRef<HTMLElement | null>(null)
   const { hidden, toggle: toggleHiddenCalendar } = useHiddenCalendars(account?.id)
@@ -335,11 +342,24 @@ export function CalendarApp() {
         setAnchor(start)
         setShowSidebar(false)
       }}
+      onImport={
+        canImport
+          ? () => {
+              setShowSidebar(false)
+              setImporting('choose')
+            }
+          : undefined
+      }
     />
   )
 
   return (
-    <div className="flex h-full gap-0 bg-canvas sm:gap-3 sm:p-3">
+    <div
+      data-testid="calendar-app"
+      {...drop.handlers}
+      className="relative flex h-full gap-0 bg-canvas sm:gap-3 sm:p-3"
+    >
+      {drop.dropping && <FileDropHint label={t('cal.import.drop')} />}
       <aside
         ref={sidebarRef}
         data-testid="calendar-sidebar"
@@ -615,6 +635,14 @@ export function CalendarApp() {
             setShowNotifications(false)
             setDialog({ isNew: false, recurrenceId: null, event })
           }}
+        />
+      )}
+
+      {importing && (
+        <ImportEventsDialog
+          accountId={account.id}
+          source={importing === 'choose' ? null : importing}
+          onClose={() => setImporting(null)}
         />
       )}
 

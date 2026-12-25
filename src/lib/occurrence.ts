@@ -163,7 +163,11 @@ export function seriesFromOccurrence(
   const rule = series.recurrenceRule
   const newDay = dayCodeOf(edited.start)
   const movedWeekday = newDay !== undefined && newDay !== dayCodeOf(recurrenceId)
-  const byDay = rule?.byDay?.length === 1 && movedWeekday ? [newDay!] : rule?.byDay
+  // Only the day: "2mo", the second Monday, becomes the second Tuesday.
+  const byDay =
+    rule?.byDay?.length === 1 && movedWeekday
+      ? [`${rule.byDay[0]!.slice(0, -2)}${newDay}`]
+      : rule?.byDay
 
   /*
    * This occurrence's own patch is dropped, because it would go on overriding

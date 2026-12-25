@@ -34,12 +34,14 @@ React 19 + TypeScript + Vite, Tailwind, TanStack Router, Dexie.
 ## What it does
 
 - **Mail** — delta sync, offline outbox with undo, compose with attachments and
-  threading, Fastmail-style search, swipe actions, a per-sender allow list for
-  remote images, keyboard shortcuts, bulk actions, folder management
+  threading, sender identities with signatures, send later, snooze, read
+  receipts, `.eml` import, Fastmail-style search, swipe actions, a per-sender
+  allow list for remote images, keyboard shortcuts, bulk actions, folder
+  management
 - **Calendar** — month/week/day views, drag to move or resize an event,
   recurring events across DST (a single occurrence editable on its own),
-  multiple calendars, birthdays as a calendar of their own, invitations and
-  RSVP over iTIP
+  multiple calendars, birthdays as a calendar of their own, `.ics` import,
+  invitations and RSVP over iTIP
 - **Contacts** — RFC 9610 contact cards with photos, birthdays and PGP public
   keys, autocomplete while composing
 - **Files** — browse, upload and preview files on the server (JMAP FileNode),

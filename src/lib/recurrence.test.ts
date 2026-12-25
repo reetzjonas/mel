@@ -53,6 +53,38 @@ describe('expandOccurrences', () => {
     expect(expandOccurrences(until, from, to, 'Europe/Berlin')).toHaveLength(2)
   })
 
+  it('knows which Monday of the month, which month and which of the days', () => {
+    const days = (rule: NonNullable<CalendarEvent['recurrenceRule']>, start: string) =>
+      expandOccurrences(
+        { ...base, start, recurrenceRule: rule },
+        ...win('2026-01-01T00:00:00Z', '2028-01-01T00:00:00Z'),
+        'Europe/Berlin',
+      )
+        .slice(0, 3)
+        .map((o) => o.recurrenceId!.slice(0, 10))
+
+    expect(days({ frequency: 'monthly', byDay: ['2mo'] }, '2026-03-09T10:00:00')).toEqual([
+      '2026-03-09',
+      '2026-04-13',
+      '2026-05-11',
+    ])
+    // Thanksgiving.
+    expect(
+      days({ frequency: 'yearly', byDay: ['4th'], byMonth: ['11'] }, '2026-11-26T10:00:00'),
+    ).toEqual(['2026-11-26', '2027-11-25'])
+    // The last working day of the month.
+    const lastWorkday = {
+      frequency: 'monthly' as const,
+      byDay: ['mo', 'tu', 'we', 'th', 'fr'],
+      bySetPosition: [-1],
+    }
+    expect(days(lastWorkday, '2026-01-30T10:00:00')).toEqual([
+      '2026-01-30',
+      '2026-02-27',
+      '2026-03-31',
+    ])
+  })
+
   it('expands all-day events in the viewer zone', () => {
     const allDay: CalendarEvent = {
       ...base,

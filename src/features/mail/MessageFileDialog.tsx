@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useUi } from '../../app/store'
 import type { EmailBody, EmailHeader } from '../../domain/email'
 import { t, tf } from '../../lib/i18n'
-import { importMessageBlob, readMessageBlob } from '../../services/messageFiles'
+import { importMessageBlob, readMessageBlob, uploadMessageFile } from '../../services/messageFiles'
 import { DialogHeader } from '../../ui/DialogHeader'
 import { Select } from '../../ui/Select'
 import { Skeleton } from '../../ui/Skeleton'
@@ -17,11 +17,12 @@ const UNSECURED = { kind: null, view: null }
 /** A message that is a file (issue #72): readable as one, and kept in a folder if wanted. */
 export function MessageFileDialog({
   accountId,
-  blobId,
+  source,
   onClose,
 }: {
   accountId: string
-  blobId: string
+  /** The blob id of an attachment, or a file from the user's disk. */
+  source: string | File
   onClose: () => void
 }) {
   const [message, setMessage] = useState<
@@ -39,21 +40,22 @@ export function MessageFileDialog({
 
   useEffect(() => {
     let alive = true
-    readMessageBlob(accountId, blobId)
+    Promise.resolve(typeof source === 'string' ? source : uploadMessageFile(accountId, source))
+      .then((blobId) => readMessageBlob(accountId, blobId))
       .catch(() => null)
       .then((m) => alive && setMessage(m ?? 'unreadable'))
     return () => {
       alive = false
     }
-  }, [accountId, blobId])
+  }, [accountId, source])
 
   const folder = mailboxes?.find((m) => m.id === picked) ?? mailboxes?.[0]
 
   async function keep() {
-    if (!folder) return
+    if (!folder || typeof message === 'string') return
     setBusy(true)
     try {
-      await importMessageBlob(accountId, blobId, folder.id)
+      await importMessageBlob(accountId, message.body.emailId, folder.id)
       onClose()
       showSnackbar({ message: tf('eml.kept', { folder: folder.name }) })
     } catch (e) {
