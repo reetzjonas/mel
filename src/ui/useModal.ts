@@ -24,7 +24,12 @@ export function useModal({
     const self = Symbol()
     open.push(self)
     const opener = document.activeElement as HTMLElement | null
-    const frame = requestAnimationFrame(() => (initialFocus?.current ?? panel.current)?.focus())
+    const frame = requestAnimationFrame(() => {
+      // An autoFocus, or someone quick, may be in a field by now. Taking the
+      // focus back would send what is typed next nowhere.
+      if (panel.current?.contains(document.activeElement)) return
+      ;(initialFocus?.current ?? panel.current)?.focus()
+    })
     const onKeyDown = (event: KeyboardEvent) => {
       if (open.at(-1) !== self) return
       if (event.key === 'Escape') {

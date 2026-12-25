@@ -228,3 +228,12 @@ Mail → Undo send says otherwise. `playwright.config.ts` stores a two-second wa
 in every context, so a spec that sends does not spend most of its time on it.
 Match the notice as `/^Sending in \d+ s$/` rather than by its number. The default
 is pinned in `services/send.test.ts` and `lib/undoSend.test.ts`.
+
+## The location that would not clear was a focus bug (2026-12-25, fixed)
+
+`calendar.spec.ts` "a meeting link and a map link are actionable" failed about one
+run in ten: the emptied location was saved with its old text. `useModal` focused
+the panel a frame after the dialog opened, even when a field already had the
+focus, so the Delete key Playwright pressed landed on the panel. The same frame
+took the focus from the title of a new event, which asks for it with `autoFocus`.
+`useModal` now leaves the focus where it is once it is inside the panel.
