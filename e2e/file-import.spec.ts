@@ -72,6 +72,8 @@ test('an .ics file goes into the calendar, once, without writing to its attendee
   expect(body).not.toContain('bob@localhost')
   await expect(dialog.getByText('Events imported: 2')).toBeVisible()
   await dialog.getByRole('button', { name: 'Close' }).last().click()
+  // The month shows three events a day, and other specs leave theirs on today.
+  await page.getByRole('button', { name: 'Day', exact: true }).click()
   await expect(page.getByRole('button', { name: new RegExp(plain) }).first()).toBeVisible({
     timeout: 10_000,
   })
