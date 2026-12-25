@@ -461,7 +461,12 @@ test('a submission the server refuses is given up on, without a message per atte
   await expect(entries).toHaveCount(1, { timeout: 15_000 })
 
   // A retry is refused the same way, and still leaves nothing behind.
+  // "Not sent" is what the entry said before, too, so wait for the attempt itself.
+  const attempt = page.waitForResponse((r) =>
+    Boolean(r.request().postData()?.includes('EmailSubmission/set')),
+  )
   await entries.first().getByRole('button', { name: 'Retry' }).click()
+  await attempt
   await expect(entries).toHaveCount(1, { timeout: 20_000 })
   await expect(entries.first()).toContainText('Not sent', { timeout: 20_000 })
   await entries.first().getByRole('button', { name: 'Discard' }).click()
