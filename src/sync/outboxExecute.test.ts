@@ -268,7 +268,7 @@ describe('sending a queued message', () => {
     })
 
     expect(calls).toEqual(['sendRawEmail', 'setEmails'])
-    expect(rawSends[0]).toEqual(['RAW', envelope, 'i1', { drafts: 'd', sent: 's' }])
+    expect(rawSends[0]).toEqual(['RAW', envelope, 'i1', { drafts: 'd', sent: 's' }, undefined])
     expect(await db.blobCache.get([ACC, 'staged'])).toBeUndefined()
   })
 

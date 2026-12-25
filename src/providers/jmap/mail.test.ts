@@ -976,6 +976,68 @@ describe('the addresses a message can be sent from', () => {
   })
 })
 
+describe('a message to be sent later', () => {
+  const boxes = { drafts: 'mb-drafts', sent: 'mb-sent' }
+  const at = '2026-12-28T07:00:00.000Z'
+  const held = (rcptTo: string[]) => ({
+    mailFrom: {
+      email: 'alice@example.test',
+      parameters: { HOLDUNTIL: '2026-12-28T07:00:00Z' },
+    },
+    rcptTo: rcptTo.map((email) => ({ email })),
+  })
+  const envelopeOf = (sent: [string, Record<string, unknown>][]) =>
+    (
+      sent.find(([name]) => name === 'EmailSubmission/set')![1]['create'] as {
+        sub: { envelope?: unknown }
+      }
+    ).sub.envelope
+
+  it('is dated at that time and held with every recipient, blind ones too', async () => {
+    const { mail, sent } = serverAnswering({
+      'Email/set': { created: { draft: { id: 'e1' } } },
+      'EmailSubmission/set': { created: { sub: {} } },
+    })
+    const bcc = [{ name: null, email: 'eve@example.test' }]
+    await mail.sendEmail({ ...outgoing, bcc }, boxes, at)
+
+    expect(sent[0]![1]['create']).toMatchObject({ draft: { sentAt: at } })
+    expect(envelopeOf(sent)).toEqual(held(['bob@example.test', 'eve@example.test']))
+
+    await mail.sendEmail(outgoing, boxes)
+    expect(envelopeOf(sent.slice(2))).toBeUndefined()
+  })
+
+  it('is held just the same when mel wrote the message itself', async () => {
+    const { mail, sent, fetchRaw } = serverAnswering({
+      'Email/import': { created: { draft: { id: 'e1' } } },
+      'EmailSubmission/set': { created: { sub: {} } },
+    })
+    fetchRaw.mockResolvedValue(new Response('{"blobId":"b1","size":1}'))
+    const envelope = { mailFrom: 'alice@example.test', rcptTo: ['bob@example.test'] }
+    await mail.sendRawEmail('raw', envelope, 'i1', boxes, at)
+    expect(envelopeOf(sent)).toEqual(held(['bob@example.test']))
+  })
+
+  it('goes back to Drafts when called off, unless it is already out', async () => {
+    const { mail, sent } = serverAnswering({ 'EmailSubmission/set': { updated: { s1: null } } })
+    await expect(mail.cancelSubmission('s1', boxes)).resolves.toBeNull()
+    expect(sent[0]![1]).toMatchObject({
+      update: { s1: { undoStatus: 'canceled' } },
+      onSuccessUpdateEmail: {
+        s1: { 'mailboxIds/mb-sent': null, 'mailboxIds/mb-drafts': true, 'keywords/$draft': true },
+      },
+    })
+
+    const late = serverAnswering({
+      'EmailSubmission/set': { notUpdated: { s1: { type: 'cannotUnsend' } } },
+    })
+    await expect(late.mail.cancelSubmission('s1', boxes)).resolves.toMatchObject({
+      type: 'cannotUnsend',
+    })
+  })
+})
+
 describe('what became of sent mail', () => {
   it('asks for the recent window in one request and reads the status per recipient', async () => {
     const { mail, sent } = serverAnswering({

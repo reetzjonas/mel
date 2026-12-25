@@ -73,6 +73,7 @@ export default defineConfig({
         '**/navigation.spec.ts',
         '**/compose.spec.ts',
         '**/identities.spec.ts',
+        '**/send-later.spec.ts',
         '**/notes.spec.ts',
         '**/settings-sync.spec.ts',
         '**/theme-editor.spec.ts',

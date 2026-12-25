@@ -53,6 +53,11 @@ export function deliveryProblems(submissions: readonly Submission[]): DeliveryPr
   return { failed, delayed }
 }
 
+/** Held by the server until a time still ahead, so it can be called off. */
+export function isScheduled(s: Submission, now = Date.now()): boolean {
+  return s.undoStatus === 'pending' && Date.parse(s.sendAt) > now
+}
+
 export function hasFailure(s: Submission): boolean {
   return s.undoStatus !== 'canceled' && s.recipients.some((r) => r.delivered === 'no')
 }

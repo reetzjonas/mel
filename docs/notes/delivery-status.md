@@ -118,5 +118,5 @@ announces the refusal.
 - DSN and MDN blobs (`dsnBlobIds`, `mdnBlobIds`) are not read. Stalwart left
   them empty in every test.
 - No read receipts (`displayed`).
-- No undo of a submission from here. mel's own undo-send happens before the
-  submission exists.
+- Only a message scheduled for later can be called off (`send-later.md`). mel's
+  own undo-send happens before the submission exists.

@@ -167,6 +167,15 @@ export function coreLimits(session: JmapSession): CoreCapability {
   }
 }
 
+/** Holding mail takes both the SMTP extension (RFC 4865) and a delay the server allows. */
+function maxSendDelay(submission: unknown): number {
+  const cap = submission as
+    { maxDelayedSend?: number; submissionExtensions?: Record<string, unknown> } | undefined
+  return cap?.submissionExtensions && 'FUTURERELEASE' in cap.submissionExtensions
+    ? (cap.maxDelayedSend ?? 0)
+    : 0
+}
+
 /** Map JMAP account capabilities to the provider-agnostic feature flags. */
 export function capabilitiesFor(
   session: JmapSession,
@@ -177,6 +186,7 @@ export function capabilitiesFor(
   return {
     mail: has(Cap.mail),
     submission: has(Cap.submission),
+    maxSendDelay: maxSendDelay(acc?.accountCapabilities[Cap.submission]),
     contacts: has(Cap.contacts),
     calendars: has(Cap.calendars),
     // Only an explicit false forbids it: a server that omits the flag is asked, and refuses if it must.

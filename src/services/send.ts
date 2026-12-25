@@ -11,7 +11,8 @@ import { db } from '../storage/db'
 import { roleMailboxId } from '../storage/mailboxes'
 import { openEnvelope, sealPlain } from '../storage/envelope'
 import { connectionFor } from '../sync/connections'
-import { cancel, enqueue } from '../sync/outbox'
+import { syncAccount } from '../sync/engine'
+import { cancel, enqueue, performNow, type OutboxAction } from '../sync/outbox'
 import { ownAutocryptKeydata } from './autocrypt'
 
 const UNDO_SEND_MS = 10_000
@@ -49,6 +50,36 @@ export interface SendResult {
   undo: () => Promise<boolean>
 }
 
+/*
+ * A scheduled message is handed over at once, since it is the server that
+ * waits. Not through the queue: the server may refuse the time (Stalwart's own
+ * limit is shorter than the one it advertises), and that has to be said while
+ * the composer is still open, not days later next to a message that never went.
+ */
+async function submit(
+  accountId: string,
+  action: Extract<OutboxAction, { kind: 'email.send' | 'email.sendRaw' }>,
+): Promise<SendResult> {
+  if (action.sendAt) {
+    await performNow(accountId, action)
+    return { undo: () => Promise.resolve(false) }
+  }
+  const seq = await enqueue(accountId, action, { delayMs: UNDO_SEND_MS })
+  return { undo: () => cancel(seq) }
+}
+
+/** Calls off a scheduled message; it goes back to Drafts. Throws when it is already out. */
+export async function cancelScheduled(accountId: string, submissionId: string): Promise<string> {
+  const drafts = await roleMailboxId(accountId, 'drafts')
+  const sent = await roleMailboxId(accountId, 'sent')
+  const conn = await connectionFor(accountId)
+  if (!drafts || !sent || !conn.mail) throw new Error('Drafts/Sent mailbox missing')
+  const failure = await conn.mail.cancelSubmission(submissionId, { drafts, sent })
+  await syncAccount(accountId).catch(() => {})
+  if (failure) throw new Error(failure.description ?? failure.type)
+  return drafts
+}
+
 export async function sendMail(
   accountId: string,
   identity: Identity,
@@ -66,6 +97,8 @@ export async function sendMail(
     draftId?: string | null
     /** Encrypt to every recipient, sign with the user's key, or both. */
     secure?: SecureOptions
+    /** Have the server hold it until then instead of sending it after the undo window. */
+    sendAt?: Date
   },
 ): Promise<SendResult> {
   const drafts = await roleMailboxId(accountId, 'drafts')
@@ -88,19 +121,22 @@ export async function sendMail(
     autocrypt: await ownAutocryptKeydata(accountId, identity.email).catch(() => null),
   }
   if (fields.secure?.encrypt || fields.secure?.sign) {
-    return sendSecure(accountId, mail, fields.secure, { drafts, sent }, fields.draftId ?? undefined)
-  }
-  const seq = await enqueue(
-    accountId,
-    {
-      kind: 'email.send',
+    return sendSecure(
+      accountId,
       mail,
-      mailboxIds: { drafts, sent },
-      ...(fields.draftId ? { draftId: fields.draftId } : {}),
-    },
-    { delayMs: UNDO_SEND_MS },
-  )
-  return { undo: () => cancel(seq) }
+      fields.secure,
+      { drafts, sent },
+      fields.draftId ?? undefined,
+      fields.sendAt,
+    )
+  }
+  return submit(accountId, {
+    kind: 'email.send',
+    mail,
+    mailboxIds: { drafts, sent },
+    ...(fields.draftId ? { draftId: fields.draftId } : {}),
+    ...(fields.sendAt ? { sendAt: fields.sendAt.toISOString() } : {}),
+  })
 }
 
 /** The bytes of every attachment, from the local stage or from the server. */
@@ -138,30 +174,27 @@ async function sendSecure(
   secure: SecureOptions,
   mailboxIds: { drafts: string; sent: string },
   draftId: string | undefined,
+  sendAt: Date | undefined,
 ): Promise<SendResult> {
   const files = await attachmentBytes(accountId, mail.attachments)
   const build =
     secure.protocol === 'smime'
       ? (await import('./smimeWrite')).buildSmimeMessage
       : (await import('./pgpWrite')).buildSecureMessage
-  const raw = await build(accountId, mail, files, secure)
+  const raw = await build(accountId, mail, files, secure, sendAt)
   const rcptTo = [
     ...new Set([...mail.to, ...mail.cc, ...mail.bcc].map((a) => a.email.trim())),
   ].filter(Boolean)
-  const seq = await enqueue(
-    accountId,
-    {
-      kind: 'email.sendRaw',
-      raw,
-      identityId: mail.identityId,
-      envelope: { mailFrom: mail.from.email, rcptTo },
-      mailboxIds,
-      ...(draftId ? { draftId } : {}),
-      localKeys: mail.attachments.flatMap((a) => (a.localKey ? [a.localKey] : [])),
-    },
-    { delayMs: UNDO_SEND_MS },
-  )
-  return { undo: () => cancel(seq) }
+  return submit(accountId, {
+    kind: 'email.sendRaw',
+    raw,
+    identityId: mail.identityId,
+    envelope: { mailFrom: mail.from.email, rcptTo },
+    mailboxIds,
+    ...(draftId ? { draftId } : {}),
+    localKeys: mail.attachments.flatMap((a) => (a.localKey ? [a.localKey] : [])),
+    ...(sendAt ? { sendAt: sendAt.toISOString() } : {}),
+  })
 }
 
 /**

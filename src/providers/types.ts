@@ -138,8 +138,15 @@ export interface MailProvider {
   saveIdentity(edit: IdentityEdit): Promise<SetFailure | null>
   destroyIdentity(id: string): Promise<SetFailure | null>
   uploadBlob(data: Blob | ArrayBuffer, type: string): Promise<{ blobId: string; size: number }>
-  /** Create the message and submit it in one request (moves it to Sent). */
-  sendEmail(mail: OutgoingEmail, mailboxIds: { drafts: string; sent: string }): Promise<void>
+  /**
+   * Create the message and submit it in one request (moves it to Sent). With
+   * `sendAt` (an ISO date) the server holds it back until then.
+   */
+  sendEmail(
+    mail: OutgoingEmail,
+    mailboxIds: { drafts: string; sent: string },
+    sendAt?: string,
+  ): Promise<void>
   /**
    * Send a message mel wrote itself as raw RFC 5322 (OpenPGP mail, whose bytes
    * the server must not rebuild). Same Drafts-then-Sent path as sendEmail.
@@ -149,7 +156,13 @@ export interface MailProvider {
     envelope: { mailFrom: string; rcptTo: string[] },
     identityId: string,
     mailboxIds: { drafts: string; sent: string },
+    sendAt?: string,
   ): Promise<void>
+  /** Call off a held message and put it back in Drafts; a failure when it is already out. */
+  cancelSubmission(
+    submissionId: string,
+    mailboxIds: { drafts: string; sent: string },
+  ): Promise<SetFailure | null>
   /**
    * What became of messages sent since `after` (an ISO date), newest first;
    * null when the server cannot say.

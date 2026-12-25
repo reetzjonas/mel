@@ -11,6 +11,7 @@ const ACCOUNT_ID = 'account-1'
 const caps = (over: Partial<AccountCapabilities> = {}): AccountCapabilities => ({
   mail: true,
   submission: true,
+  maxSendDelay: 0,
   contacts: false,
   calendars: false,
   calendarCreate: false,

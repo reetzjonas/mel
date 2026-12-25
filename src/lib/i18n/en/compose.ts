@@ -5,6 +5,11 @@ export const compose = {
   'compose.bcc': 'Bcc',
   'compose.subject': 'Subject',
   'compose.send': 'Send',
+  'compose.sendLater': 'Send later',
+  'compose.schedule': 'Schedule',
+  'compose.scheduleOffline': 'The server holds scheduled mail — this needs a connection',
+  'compose.scheduleRefused':
+    'The server did not take the message for this time. An earlier one may work. ({detail})',
   'compose.attach': 'Attach file',
   'compose.discard': 'Discard',
   'compose.placeholder': 'Write your message…',

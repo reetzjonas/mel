@@ -25,6 +25,8 @@ export interface Credentials {
 export interface AccountCapabilities {
   mail: boolean
   submission: boolean
+  /** The longest the server holds a message back before sending, in seconds; 0 when it cannot. */
+  maxSendDelay: number
   contacts: boolean
   calendars: boolean
   /** The server lets this account create calendars (`mayCreateCalendar`, true unless it says no). */

@@ -122,6 +122,9 @@ working on that specific feature, not on every session:
 - **Delivery status** (issue #70: what became of sent mail, why the last week
   is re-read every pass instead of `/changes`, what Stalwart does and does not
   report): `docs/notes/delivery-status.md`
+- **Send later** (the server holds the mail, why it skips the outbox, Stalwart's
+  7-day limit behind the advertised 30, why it waits in Sent):
+  `docs/notes/send-later.md`
 - **Design system** (OKLCH tokens, scrollbar behaviour, hover-height rule):
   `docs/notes/design-system.md`
 - **Drag and drop** (mail onto folders, folders into folders, events on the

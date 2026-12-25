@@ -5,7 +5,13 @@ import type { Account } from '../../domain/account'
 import { storedContact } from '../../domain/contact'
 import type { EmailHeader, MailFilter } from '../../domain/email'
 import type { Mailbox } from '../../domain/mailbox'
-import { deliveryProblems, hasFailure, type DeliveryProblems } from '../../domain/submission'
+import {
+  deliveryProblems,
+  hasFailure,
+  isScheduled,
+  type DeliveryProblems,
+  type Submission,
+} from '../../domain/submission'
 import { db, type AccountScopedKey } from '../../storage/db'
 import { openEnvelope } from '../../storage/envelope'
 import { getFullSyncProgress, subscribeFullSync, type FullSyncProgress } from '../../sync/progress'
@@ -54,6 +60,12 @@ export function useFullSyncProgress(accountId: string | undefined): FullSyncProg
 export function useCanSend(): boolean {
   const accounts = useAccounts()
   return accounts?.[0]?.capabilities.submission ?? false
+}
+
+/** How long the server says it can hold a message back, in seconds; 0 when it cannot. */
+export function useMaxSendDelay(): number {
+  const accounts = useAccounts()
+  return accounts?.[0]?.capabilities.maxSendDelay ?? 0
 }
 
 /** Whether the server takes filter rules, which is what offers them anywhere. */
@@ -112,17 +124,33 @@ export function useDeliveryProblems(
   }, [accountId, emailId])
 }
 
-/**
- * Messages a recipient refused, looked up once for the whole list. Small:
- * only mail sent in the last week is read back, plus older refusals.
- */
-export function useUndeliveredIds(accountId: string | undefined): Set<string> | undefined {
+/** The submission the server is still holding for this message, if any (issue #122). */
+export function useScheduled(accountId: string, emailId: string): Submission | undefined {
   return useLiveQuery(async () => {
-    const out = new Set<string>()
-    if (!accountId) return out
+    const rows = await db.submissions.where({ accountId, emailId }).toArray()
+    return rows.map((r) => openEnvelope(r.payload)).find((s) => isScheduled(s))
+  }, [accountId, emailId])
+}
+
+/**
+ * Messages a recipient refused and messages still to go out, looked up once
+ * for the whole list. Small: only mail sent in the last week is read back,
+ * plus older refusals and what is scheduled.
+ */
+export function useSubmissionMarks(
+  accountId: string | undefined,
+): { undelivered: Set<string>; scheduled: Set<string> } | undefined {
+  return useLiveQuery(async () => {
+    const undelivered = new Set<string>()
+    const scheduled = new Set<string>()
+    if (!accountId) return { undelivered, scheduled }
     const rows = await db.submissions.where('accountId').equals(accountId).toArray()
-    for (const row of rows) if (hasFailure(openEnvelope(row.payload))) out.add(row.emailId)
-    return out
+    for (const row of rows) {
+      const submission = openEnvelope(row.payload)
+      if (hasFailure(submission)) undelivered.add(row.emailId)
+      if (isScheduled(submission)) scheduled.add(row.emailId)
+    }
+    return { undelivered, scheduled }
   }, [accountId])
 }
 

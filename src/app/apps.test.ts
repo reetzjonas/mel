@@ -5,6 +5,7 @@ import { visibleApps } from './apps'
 const caps = (over: Partial<AccountCapabilities> = {}): AccountCapabilities => ({
   mail: true,
   submission: true,
+  maxSendDelay: 0,
   contacts: true,
   calendars: true,
   calendarCreate: true,
