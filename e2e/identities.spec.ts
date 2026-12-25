@@ -82,4 +82,10 @@ test('an identity made in settings signs new mail and replies, and is swapped wi
     .getByRole('button', { name: 'Delete' })
     .click()
   await expect(settings(page).getByText(name)).toBeHidden()
+
+  // Or it would sign what every later spec writes.
+  await settings(page).getByRole('button', { name: 'Edit Alice (dev)' }).click()
+  await settings(page).getByRole('textbox', { name: 'Signature' }).fill('')
+  await settings(page).getByRole('button', { name: 'Save identity' }).click()
+  await expect(settings(page).getByText('no signature')).toBeVisible()
 })
