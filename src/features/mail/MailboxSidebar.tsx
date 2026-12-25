@@ -31,8 +31,10 @@ import {
   suppressContextMenu,
 } from '../../lib/dragAndDrop'
 import { mailboxTree, moveTargets } from '../../lib/mailboxTree'
+import { pickFiles } from '../../lib/pickFiles'
 import { SyncStatus } from './SyncStatus'
 import { useSentNeedsAttention } from './hooks'
+import { useImportMessages } from './useImportMessages'
 
 /** Stands for "no parent" in `dropTarget`, which otherwise holds folder ids. */
 const TOP_DROP = '__top__'
@@ -47,6 +49,8 @@ const ROLE_ICONS: Record<string, IconName> = {
   snoozed: 'snooze',
 }
 
+type FolderAction = 'import' | 'rename' | 'newSub' | 'move' | 'delete'
+
 type Dialog =
   | { kind: 'create'; parentId: string | null }
   | { kind: 'rename'; mailbox: Mailbox }
@@ -59,14 +63,15 @@ function FolderMenu({
   onAction,
 }: {
   mailbox: Mailbox
-  onAction: (a: 'rename' | 'newSub' | 'move' | 'delete', anchor: HTMLElement | null) => void
+  onAction: (a: FolderAction, anchor: HTMLElement | null) => void
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLSpanElement>(null)
   usePopover({ panel: ref, onClose: () => setOpen(false), enabled: open })
 
   const custom = mailbox.role === null
-  const items: Array<['rename' | 'newSub' | 'move' | 'delete', string, boolean]> = [
+  const items: Array<[FolderAction, string, boolean]> = [
+    ['import', t('eml.import'), mailbox.mayAddItems],
     ['rename', t('folder.rename'), custom && mailbox.mayRename],
     // Not under Inbox, Trash and friends: those carry meaning for the server
     // and other clients, and nesting user folders in them invites filters that
@@ -251,6 +256,7 @@ export function MailboxSidebar({ account, mailboxes }: { account: Account; mailb
   const draggingRef = useRef<Mailbox | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const { openCompose, showSnackbar } = useUi()
+  const importMessages = useImportMessages(accountId)
   const clearMailSelection = useMailUi((s) => s.clearMailSelection)
 
   // Where the folder in flight may land — the same rule the move dialog
@@ -315,9 +321,11 @@ export function MailboxSidebar({ account, mailboxes }: { account: Account; mailb
 
   const onMenuAction = async (
     mailbox: Mailbox,
-    action: 'rename' | 'newSub' | 'move' | 'delete',
+    action: FolderAction,
     anchor: HTMLElement | null,
   ) => {
+    if (action === 'import')
+      return pickFiles('.eml,message/rfc822', (files) => void importMessages(files, mailbox))
     if (action === 'rename') return setDialog({ kind: 'rename', mailbox })
     if (action === 'newSub') return setDialog({ kind: 'create', parentId: mailbox.id })
     if (action === 'move') return setDialog({ kind: 'move', mailbox, anchor })

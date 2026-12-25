@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { useUi } from '../../../app/store'
-import type { EmailBody, EmailHeader } from '../../../domain/email'
+import { isMessageFile, type EmailBody, type EmailHeader } from '../../../domain/email'
 import { hasRemoteContent, mailFrameDoc, textFrameDoc } from '../../../lib/htmlSanitize'
 import {
   inlineParts,
@@ -30,6 +30,11 @@ import {
 import type { SecureState } from '../secureMessage'
 import { useFrameTheme } from './useFrameTheme'
 
+// Lazy, since it renders a MessageContent itself.
+const MessageFileDialog = lazy(() =>
+  import('../MessageFileDialog').then((m) => ({ default: m.MessageFileDialog })),
+)
+
 export function MessageContent({
   accountId,
   expanded,
@@ -48,6 +53,7 @@ export function MessageContent({
   mailboxesKnown: boolean
 }) {
   const showSnackbar = useUi((s) => s.showSnackbar)
+  const [messageFile, setMessageFile] = useState<string | null>(null)
   const secureView = secure.view
   const opened =
     secureView !== 'pending' && secureView?.state === 'open' ? secureView.content : null
@@ -246,12 +252,14 @@ export function MessageContent({
                   <button
                     type="button"
                     onClick={() =>
-                      void openAttachment(accountId, a.blobId!, a.type, a.name ?? 'attachment')
+                      isMessageFile(a)
+                        ? setMessageFile(a.blobId)
+                        : void openAttachment(accountId, a.blobId!, a.type, a.name ?? 'attachment')
                     }
                     className="flex items-center gap-1.5 py-1.5 pr-1.5 pl-3 transition-colors hover:text-accent"
                   >
                     <Icon name="paperclip" size={11} />
-                    {a.name ?? 'attachment'}
+                    {a.name ?? (isMessageFile(a) ? t('eml.title') : 'attachment')}
                     <span className="text-ink-muted">
                       ({Math.max(1, Math.round(a.size / 1024))} KB)
                     </span>
@@ -273,6 +281,15 @@ export function MessageContent({
             ) : null,
           )}
         </footer>
+      )}
+      {messageFile && (
+        <Suspense fallback={null}>
+          <MessageFileDialog
+            accountId={accountId}
+            blobId={messageFile}
+            onClose={() => setMessageFile(null)}
+          />
+        </Suspense>
       )}
       {openedFiles.length > 0 && (
         <footer className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5">

@@ -95,7 +95,7 @@ export function MessageHeader({
                   nothing else about the pane says so. */}
           {expanded.keywords['$draft'] && <Tag label={t('mail.draft')} tone="honey" />}
           <span className="shrink-0 text-xs text-ink-subtle">
-            {formatFullDate(expanded.receivedAt)}
+            {expanded.receivedAt && formatFullDate(expanded.receivedAt)}
           </span>
         </div>
         {/* Always visible, not just on hover: a spoofed display name is a

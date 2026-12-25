@@ -80,6 +80,18 @@ export const mail = {
   'receipt.subject': 'Read: {subject}',
   'receipt.text':
     'Your message “{subject}” was opened. This does not say that it was read or understood.',
+  'eml.title': 'Email message',
+  'eml.close': 'Close',
+  'eml.unreadable': 'This file is not an email message, or it is damaged.',
+  'eml.folder': 'Folder',
+  'eml.keep': 'Save to folder',
+  'eml.kept': 'Saved to {folder}',
+  'eml.keepFailed': 'Could not be saved: {reason}',
+  'eml.import': 'Import messages…',
+  'eml.drop': 'Drop .eml files to import them here',
+  'eml.importing': 'Importing…',
+  'eml.imported': 'Imported into {folder}: {n}',
+  'eml.refused': 'Not a readable message: {names}',
   'mail.scheduled': 'Scheduled',
   'mail.scheduledFor': 'Goes out {when}',
   'mail.scheduledHint':

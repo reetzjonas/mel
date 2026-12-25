@@ -976,6 +976,55 @@ describe('the addresses a message can be sent from', () => {
   })
 })
 
+describe('a message that is a file', () => {
+  it('is read without asking for what only a stored message has', async () => {
+    const { mail, sent } = serverAnswering({
+      'Email/parse': {
+        parsed: {
+          b1: {
+            subject: 'Offer',
+            sentAt: '2026-12-01T08:59:00Z',
+            from: [{ name: 'Carl', email: 'carl@example.test' }],
+            bodyValues: { 1: { value: 'Hello' } },
+            textBody: [{ partId: '1', type: 'text/plain' }],
+          },
+        },
+      },
+    })
+    const read = await mail.parseEmail('b1')
+    expect(read!.header).toMatchObject({
+      id: 'b1',
+      subject: 'Offer',
+      receivedAt: '2026-12-01T08:59:00Z',
+      mailboxIds: {},
+    })
+    expect(read!.body.text).toBe('Hello')
+    // Stalwart and RFC 8621 know none of these for a blob.
+    for (const property of ['id', 'threadId', 'mailboxIds', 'keywords', 'receivedAt'])
+      expect(sent[0]![1]['properties']).not.toContain(property)
+  })
+
+  it('is null when the blob is no message', async () => {
+    const { mail } = serverAnswering({ 'Email/parse': { notParsable: ['b1'] } })
+    await expect(mail.parseEmail('b1')).resolves.toBeNull()
+  })
+
+  it('is filed as read, or refused with the reason', async () => {
+    const { mail, sent } = serverAnswering({ 'Email/import': { created: { m: { id: 'e' } } } })
+    await expect(mail.importEmail('b1', 'mb')).resolves.toBeNull()
+    expect(sent[0]![1]['emails']).toEqual({
+      m: { blobId: 'b1', mailboxIds: { mb: true }, keywords: { $seen: true } },
+    })
+    const refusing = serverAnswering({
+      'Email/import': { notCreated: { m: { type: 'invalidEmail' } } },
+    })
+    await expect(refusing.mail.importEmail('b1', 'mb')).resolves.toMatchObject({
+      type: 'invalidEmail',
+      permanent: true,
+    })
+  })
+})
+
 describe('read receipts', () => {
   const receipt = { emailId: 'e1', identityId: 'i1', subject: 'Read: x', text: 'Opened.' }
 

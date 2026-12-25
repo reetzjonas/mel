@@ -163,6 +163,11 @@ export const EMAIL_BODY_PROPS = [
   'header:Disposition-Notification-To:asAddresses',
 ] as const
 
+/** What Email/parse can say about a message that is not in the store: no ids, folders or keywords. */
+export const EMAIL_PARSE_PROPS = [...new Set([...EMAIL_HEADER_PROPS, ...EMAIL_BODY_PROPS])].filter(
+  (p) => !['id', 'threadId', 'mailboxIds', 'keywords', 'receivedAt'].includes(p),
+)
+
 export interface EmailFilterCondition {
   inMailbox?: string
   inMailboxOtherThan?: string[]

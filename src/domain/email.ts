@@ -77,6 +77,11 @@ export interface EmailBody {
   receiptTo?: EmailAddress[] | null
 }
 
+/** A whole message carried as an attachment, or as a file. */
+export function isMessageFile(part: { type: string; name: string | null }): boolean {
+  return part.type.toLowerCase() === 'message/rfc822' || /\.eml$/i.test(part.name ?? '')
+}
+
 export interface Thread {
   id: string
   emailIds: string[]

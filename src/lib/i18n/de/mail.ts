@@ -84,6 +84,18 @@ export const mail: Record<keyof typeof english, string> = {
   'receipt.subject': 'Gelesen: {subject}',
   'receipt.text':
     'Deine Nachricht „{subject}“ wurde geöffnet. Das heißt nicht, dass sie gelesen oder verstanden wurde.',
+  'eml.title': 'E-Mail-Nachricht',
+  'eml.close': 'Schließen',
+  'eml.unreadable': 'Diese Datei ist keine E-Mail oder beschädigt.',
+  'eml.folder': 'Ordner',
+  'eml.keep': 'In Ordner speichern',
+  'eml.kept': 'In {folder} gespeichert',
+  'eml.keepFailed': 'Konnte nicht gespeichert werden: {reason}',
+  'eml.import': 'Nachrichten importieren…',
+  'eml.drop': '.eml-Dateien loslassen, um sie hier zu importieren',
+  'eml.importing': 'Wird importiert…',
+  'eml.imported': 'In {folder} importiert: {n}',
+  'eml.refused': 'Keine lesbare Nachricht: {names}',
   'mail.scheduled': 'Geplant',
   'mail.scheduledFor': 'Wird gesendet: {when}',
   'mail.scheduledHint':
