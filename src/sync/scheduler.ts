@@ -3,6 +3,7 @@ import { classifyConnectionError, type ConnectionError } from '../lib/netError'
 import { db } from '../storage/db'
 import { openEnvelope } from '../storage/envelope'
 import { notifyNewMail } from '../services/notifications'
+import { wakeSnoozed } from '../services/snooze'
 import { connectionFor } from './connections'
 import { syncAccount } from './engine'
 import { flush } from './outbox'
@@ -14,6 +15,8 @@ const SSE_MAX_FAILURES = 3
 interface Controller {
   abort: AbortController
   pollTimer: ReturnType<typeof setTimeout> | null
+  /** Runs a tick when the next snoozed message is due; pushing does no polling that would. */
+  wakeTimer: ReturnType<typeof setTimeout> | null
   sseFailures: number
   stopped: boolean
 }
@@ -110,6 +113,7 @@ async function tick(accountId: string) {
   try {
     await flush(accountId)
     await syncAccount(accountId)
+    scheduleWake(accountId, await wakeSnoozed(accountId))
     await notifyNewMail(accountId)
     askedToWait.delete(accountId)
     setStatus(accountId, { lastSyncAt: Date.now(), error: null })
@@ -130,6 +134,22 @@ async function tick(accountId: string) {
   } finally {
     setStatus(accountId, { syncing: false })
   }
+}
+
+/** The longest delay setTimeout takes; a later one would fire at once. */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1
+
+function scheduleWake(accountId: string, due: number | null) {
+  const ctl = controllers.get(accountId)
+  if (!ctl || ctl.stopped) return
+  if (ctl.wakeTimer) clearTimeout(ctl.wakeTimer)
+  ctl.wakeTimer =
+    due === null
+      ? null
+      : setTimeout(
+          () => void runTick(accountId),
+          Math.min(Math.max(due - Date.now(), 0), MAX_TIMEOUT_MS),
+        )
 }
 
 function schedulePoll(accountId: string, ctl: Controller) {
@@ -214,6 +234,7 @@ export function startScheduler(accountId: string) {
   const ctl: Controller = {
     abort: new AbortController(),
     pollTimer: null,
+    wakeTimer: null,
     sseFailures: 0,
     stopped: false,
   }
@@ -238,6 +259,7 @@ export function stopScheduler(accountId: string): Promise<void> {
   ctl.stopped = true
   ctl.abort.abort()
   if (ctl.pollTimer) clearTimeout(ctl.pollTimer)
+  if (ctl.wakeTimer) clearTimeout(ctl.wakeTimer)
   controllers.delete(accountId)
   statuses.delete(accountId)
   askedToWait.delete(accountId)
@@ -249,7 +271,8 @@ export function stopScheduler(accountId: string): Promise<void> {
 export async function inboxUnreadSince(accountId: string, sinceMs: number) {
   const rows = await db.emails
     .where('[accountId+receivedAt]')
-    .between([accountId, sinceMs], [accountId, Infinity])
+    // Up to now: a snoozed message is filed under the time it will come back.
+    .between([accountId, sinceMs], [accountId, Date.now()], true, true)
     .toArray()
   return rows.filter((r) => r.unread === 1).map((r) => openEnvelope(r.payload))
 }

@@ -1,4 +1,5 @@
 import type { EmailHeader } from '../domain/email'
+import { snoozeKeyword, snoozeKeywords, snoozedUntil } from '../domain/snooze'
 import { db, type EmailRow } from '../storage/db'
 import { roleMailbox } from '../storage/mailboxes'
 import { openEnvelope } from '../storage/envelope'
@@ -59,52 +60,30 @@ export const markRead = (a: string, id: string, read = true) => setKeyword(a, id
 export const setFlagged = (a: string, id: string, on: boolean) => setKeyword(a, id, '$flagged', on)
 
 /** Move to another mailbox (replaces all current mailboxes). Returns an undo. */
-export async function moveEmail(
-  accountId: string,
-  emailId: string,
-  toMailboxId: string,
-): Promise<() => Promise<void>> {
-  const row = await db.emails.get([accountId, emailId])
-  const previous = row ? Object.keys(openEnvelope(row.payload).mailboxIds) : []
-
-  await patchLocal(accountId, emailId, (h) => {
-    h.mailboxIds = { [toMailboxId]: true }
-  })
-  await enqueue(accountId, {
-    kind: 'email.update',
-    updates: { [emailId]: { mailboxIds: { [toMailboxId]: true } } },
-  })
-
-  return async () => {
-    const ids: Record<string, true> = {}
-    for (const id of previous) ids[id] = true
-    await patchLocal(accountId, emailId, (h) => {
-      h.mailboxIds = ids
-    })
-    await enqueue(accountId, {
-      kind: 'email.update',
-      updates: { [emailId]: { mailboxIds: ids } },
-    })
-  }
-}
+export const moveEmail = (accountId: string, emailId: string, toMailboxId: string) =>
+  bulkMove(accountId, [emailId], toMailboxId)
 
 /**
- * Stalwart does not provision an Archive mailbox, so the first archive action
- * has to create one.
+ * Stalwart provisions neither an Archive nor a Snoozed mailbox, so the first
+ * action that needs one has to create it.
  *
  * Use the id Mailbox/set hands straight back rather than syncing the whole
  * account to look it up afterwards: that sync is by far the slowest thing in
  * this path, and the move needs nothing else from it.
  */
-async function ensureArchiveId(accountId: string): Promise<string | null> {
-  const existing = await roleMailbox(accountId, 'archive')
+export async function ensureRoleMailbox(
+  accountId: string,
+  role: 'archive' | 'snoozed',
+  name: string,
+): Promise<string | null> {
+  const existing = await roleMailbox(accountId, role)
   if (existing) return existing.id
 
   const { connectionFor } = await import('../sync/connections')
   const { syncAccount } = await import('../sync/engine')
   const conn = await connectionFor(accountId)
   const created = await conn.mail?.editMailbox({
-    create: { name: 'Archive', parentId: null, role: 'archive' },
+    create: { name, parentId: null, role },
   })
   if (created?.id) {
     // Let the sidebar catch up in the background; do not block the move on it.
@@ -113,11 +92,11 @@ async function ensureArchiveId(accountId: string): Promise<string | null> {
   }
   // Another client may have created it concurrently — resync and look again.
   await syncAccount(accountId)
-  return (await roleMailbox(accountId, 'archive'))?.id ?? null
+  return (await roleMailbox(accountId, role))?.id ?? null
 }
 
 export async function archiveEmail(accountId: string, emailId: string) {
-  const archiveId = await ensureArchiveId(accountId)
+  const archiveId = await ensureRoleMailbox(accountId, 'archive', 'Archive')
   return archiveId ? moveEmail(accountId, emailId, archiveId) : null
 }
 
@@ -157,49 +136,63 @@ export async function bulkSetKeyword(
   await enqueue(accountId, { kind: 'email.update', updates })
 }
 
-/** Move many messages, replacing their mailboxes. Returns an undo. */
+type EmailPatch = Record<string, unknown>
+
+/**
+ * Applies a JMAP patch per message, here at once and on the server through the
+ * queue. Understands what mel changes: the whole of `mailboxIds`, and single
+ * `keywords/…`.
+ */
+export async function patchEmails(
+  accountId: string,
+  patches: Record<string, EmailPatch>,
+): Promise<void> {
+  await patchLocalMany(accountId, Object.keys(patches), (h) => {
+    for (const [path, value] of Object.entries(patches[h.id]!)) {
+      if (path === 'mailboxIds') h.mailboxIds = value as Record<string, true>
+      else if (value) h.keywords[path.slice('keywords/'.length)] = true
+      else delete h.keywords[path.slice('keywords/'.length)]
+    }
+  })
+  await enqueue(accountId, { kind: 'email.update', updates: patches })
+}
+
+/**
+ * Move many messages, replacing their mailboxes. Returns an undo.
+ *
+ * With `snoozeUntil` they are to come back at that time. Without it, a time
+ * still ahead is dropped: taken out of Snoozed by hand, a message has nothing
+ * left to come back from, and would be listed under a day in the future.
+ */
 export async function bulkMove(
   accountId: string,
   emailIds: string[],
   toMailboxId: string,
+  snoozeUntil?: number,
 ): Promise<() => Promise<void>> {
-  const rows = await db.emails.bulkGet(emailIds.map((id) => [accountId, id]))
-  const previous = new Map<string, Record<string, true>>()
-  for (const row of rows) {
+  const patches: Record<string, EmailPatch> = {}
+  for (const id of emailIds) patches[id] = { mailboxIds: { [toMailboxId]: true } }
+  const undo: Record<string, EmailPatch> = {}
+  const now = Date.now()
+  for (const row of await db.emails.bulkGet(emailIds.map((id) => [accountId, id]))) {
     if (!row) continue
-    const ids: Record<string, true> = {}
-    for (const id of Object.keys(openEnvelope(row.payload).mailboxIds)) ids[id] = true
-    previous.set(row.id, ids)
+    const { keywords, mailboxIds } = openEnvelope(row.payload)
+    const patch = patches[row.id]!
+    if (snoozeUntil !== undefined || (snoozedUntil(keywords) ?? 0) > now)
+      for (const k of snoozeKeywords(keywords)) patch[`keywords/${k}`] = null
+    if (snoozeUntil !== undefined) patch[`keywords/${snoozeKeyword(snoozeUntil)}`] = true
+    undo[row.id] = { mailboxIds }
+    for (const path of Object.keys(patch))
+      if (path !== 'mailboxIds')
+        undo[row.id]![path] = keywords[path.slice('keywords/'.length)] ?? null
   }
-
-  await patchLocalMany(accountId, emailIds, (h) => {
-    h.mailboxIds = { [toMailboxId]: true }
-  })
-  const updates: Record<string, Record<string, unknown>> = {}
-  for (const id of emailIds) updates[id] = { mailboxIds: { [toMailboxId]: true } }
-  await enqueue(accountId, { kind: 'email.update', updates })
-
-  return async () => {
-    const back: Record<string, Record<string, unknown>> = {}
-    for (const [id, ids] of previous) back[id] = { mailboxIds: ids }
-    await db.transaction('rw', db.emails, async () => {
-      const current = await db.emails.bulkGet([...previous.keys()].map((id) => [accountId, id]))
-      const next: EmailRow[] = []
-      for (const row of current) {
-        if (!row) continue
-        const h = openEnvelope(row.payload)
-        h.mailboxIds = previous.get(row.id) ?? h.mailboxIds
-        next.push(toEmailRow(accountId, h))
-      }
-      await db.emails.bulkPut(next)
-    })
-    await enqueue(accountId, { kind: 'email.update', updates: back })
-  }
+  await patchEmails(accountId, patches)
+  return () => patchEmails(accountId, undo)
 }
 
 export async function bulkArchive(accountId: string, emailIds: string[]) {
   if (!emailIds.length) return null
-  const archiveId = await ensureArchiveId(accountId)
+  const archiveId = await ensureRoleMailbox(accountId, 'archive', 'Archive')
   return archiveId ? bulkMove(accountId, emailIds, archiveId) : null
 }
 

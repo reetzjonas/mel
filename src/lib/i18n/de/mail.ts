@@ -65,6 +65,15 @@ export const mail: Record<keyof typeof english, string> = {
   'unsub.failed': 'Die Anfrage ging nicht raus.',
   'unsub.open': 'Abmeldeseite',
   'unsub.write': 'Per E-Mail abbestellen',
+  'mail.dateUpcoming': 'Demnächst',
+  'mail.snooze': 'Zurückstellen',
+  'mail.snoozeThread': 'Unterhaltung zurückstellen',
+  'mail.snoozeFailed':
+    'Konnte nicht zurückgestellt werden: Der Server hat keinen Ordner dafür angelegt',
+  'mail.snoozedUntil': 'Zurückgestellt bis {when}',
+  'mail.snoozedHint':
+    'Kommt ungelesen in den Posteingang zurück, sobald mel ab diesem Zeitpunkt geöffnet ist.',
+  'mail.unsnooze': 'Jetzt zurückholen',
   'mail.scheduled': 'Geplant',
   'mail.scheduledFor': 'Wird gesendet: {when}',
   'mail.scheduledHint':

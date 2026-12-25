@@ -2,11 +2,12 @@ import type { Mailbox } from '../domain/mailbox'
 
 const ROLE_ORDER: Record<string, number> = {
   inbox: 0,
-  drafts: 1,
-  sent: 2,
-  archive: 3,
-  junk: 4,
-  trash: 5,
+  snoozed: 1,
+  drafts: 2,
+  sent: 3,
+  archive: 4,
+  junk: 5,
+  trash: 6,
 }
 
 export interface MailboxNode {
@@ -71,9 +72,6 @@ export function moveTargets(mailboxes: Mailbox[], mailbox: Mailbox): Mailbox[] {
     .map((n) => n.mailbox)
     .filter(
       (m) =>
-        m.role === null &&
-        m.mayCreateChild &&
-        !forbidden.has(m.id) &&
-        m.id !== mailbox.parentId,
+        m.role === null && m.mayCreateChild && !forbidden.has(m.id) && m.id !== mailbox.parentId,
     )
 }

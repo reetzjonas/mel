@@ -1,4 +1,5 @@
 import type { EmailHeader } from '../domain/email'
+import { listedAt } from '../domain/snooze'
 import type { EmailRow } from './db'
 import { sealPlain } from './envelope'
 
@@ -59,7 +60,7 @@ export function mailboxDateRange(mailboxId: string): [string, string] {
  */
 export function toEmailRow(accountId: string, h: EmailHeader): EmailRow {
   const mailboxIds = Object.keys(h.mailboxIds)
-  const receivedAt = Date.parse(h.receivedAt)
+  const receivedAt = listedAt(h)
   return {
     accountId,
     id: h.id,

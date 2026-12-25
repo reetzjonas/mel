@@ -14,6 +14,7 @@ import { AutocryptNotice } from './AutocryptNotice'
 import { DeliveryNotice } from './DeliveryNotice'
 import { ScheduledNotice } from './ScheduledNotice'
 import { SecureNotice } from './SecureNotice'
+import { SnoozeNotice } from './SnoozeNotice'
 import { isSmimeKind } from './secureMessage'
 
 /*
@@ -44,6 +45,7 @@ export function ReadingPane({
   const mailboxes = useMailboxes(accountId)
   const junkId = mailboxes?.find((m) => m.role === 'junk')?.id
   const inJunk = Boolean(junkId && expanded.mailboxIds[junkId])
+  const snoozedId = mailboxes?.find((m) => m.role === 'snoozed')?.id
 
   // The details dialog is store state (the shortcuts have to see it), so it
   // has to be closed by hand: opening another message would otherwise leave it
@@ -111,6 +113,9 @@ export function ReadingPane({
         <MessageHeader expanded={expanded} contacts={contacts} />
         <DeliveryNotice accountId={accountId} emailId={expanded.id} />
         <ScheduledNotice accountId={accountId} emailId={expanded.id} />
+        {snoozedId && expanded.mailboxIds[snoozedId] && (
+          <SnoozeNotice accountId={accountId} email={expanded} mailboxId={mailboxId} />
+        )}
         {secureView && secure.kind && (
           <SecureNotice
             accountId={accountId}

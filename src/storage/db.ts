@@ -63,7 +63,7 @@ export interface EmailRow {
   mailboxIds: string[]
   /** One `<mailboxId>+<inverted receivedAt>` per mailbox — see emailRow.ts. */
   mailboxDates: string[]
-  receivedAt: number // epoch ms, for sorting
+  receivedAt: number // epoch ms, for sorting; when it came back, if it was snoozed
   unread: 0 | 1
   flagged: 0 | 1
   payload: Envelope<EmailHeader>

@@ -4,6 +4,7 @@ export type MailboxRole =
   | 'drafts'
   | 'sent'
   | 'trash'
+  | 'snoozed'
   | 'junk'
   | 'all'
   | 'flagged'

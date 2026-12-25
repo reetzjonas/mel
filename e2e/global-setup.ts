@@ -101,7 +101,7 @@ async function resetAccount(user: string, pass: string) {
 
     // Mail in Drafts/Sent, plus anything in folders the tests created.
     const purgeRoles = new Set(['drafts', 'sent'])
-    const custom = boxes.list.filter((b) => b.role === null)
+    const custom = boxes.list.filter((b) => b.role === null || b.role === 'snoozed')
     const purgeBoxIds = boxes.list
       .filter((b) => purgeRoles.has(b.role ?? ''))
       .map((b) => b.id)

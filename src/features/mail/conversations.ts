@@ -4,6 +4,7 @@ import {
   type EmailHeader,
   type MailFilter,
 } from '../../domain/email'
+import { listedAt } from '../../domain/snooze'
 
 /**
  * One row of a grouped mail list: every message of a thread we hold, with the
@@ -84,7 +85,11 @@ export function buildConversations({
     all.sort(byDateAsc)
 
     const here = all.filter((h) => h.mailboxIds[mailboxId] && matchesFilter(h, filter))
-    const latest = here[here.length - 1]
+    // The one the list order was taken from, so the row shows the date it is filed under.
+    const latest = here.reduce<EmailHeader | undefined>(
+      (best, h) => (best && listedAt(best) > listedAt(h) ? best : h),
+      undefined,
+    )
     // Nothing of this thread is in the mailbox any more (moved, or filtered
     // out): the row has no message to stand for and no message to act on.
     if (!latest) continue
