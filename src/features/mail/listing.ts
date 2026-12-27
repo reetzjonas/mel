@@ -87,6 +87,8 @@ export function openMailboxListing(
 
   let cancelled = false
   let ready = false
+  /** Rows changed during the first read, which may have been past them already. */
+  const missed = new Set<string>()
 
   /** Ids of the mailbox, newest first. Cheap: strings, no payloads. */
   let order: string[] = []
@@ -225,6 +227,11 @@ export function openMailboxListing(
     await materialise()
     ready = true
     publish()
+    if (missed.size) {
+      for (const id of missed) cache.delete(id)
+      missed.clear()
+      scheduleRefresh()
+    }
   }
 
   /*
@@ -235,7 +242,7 @@ export function openMailboxListing(
    */
   let refreshQueued = false
   function scheduleRefresh() {
-    if (refreshQueued || !ready) return
+    if (refreshQueued) return
     refreshQueued = true
     setTimeout(() => {
       refreshQueued = false
@@ -276,6 +283,10 @@ export function openMailboxListing(
 
   function applyRow(row: EmailRow) {
     if (row.accountId !== account) return
+    if (!ready) {
+      missed.add(row.id)
+      return
+    }
     const header = headerOf(row)
     if (!header) {
       cache.delete(row.id)
@@ -307,7 +318,7 @@ export function openMailboxListing(
       // which rows exist and in what order; anything else (read, flagged) is
       // a repaint of a row that stays put.
       if (!known || wasHere !== belongs || refiled) scheduleRefresh()
-      else if (ready) publish()
+      else publish()
       return
     }
 
@@ -324,7 +335,7 @@ export function openMailboxListing(
     if (belongs && known) {
       cache.set(row.id, header)
       if (refiled) scheduleRefresh()
-      else if (ready) publish()
+      else publish()
     }
   }
 
@@ -340,6 +351,10 @@ export function openMailboxListing(
 
   const onDeleting = (_key: AccountScopedKey, row: EmailRow) => {
     if (!row || row.accountId !== account) return
+    if (!ready) {
+      missed.add(row.id)
+      return
+    }
     cache.delete(row.id)
     const listed = grouped ? visibleThreads.has(row.threadId) : order.includes(row.id)
     if (listed) scheduleRefresh()
