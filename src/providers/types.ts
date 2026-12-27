@@ -296,7 +296,11 @@ export interface FilesProvider {
   /** Replace the content of an existing file. */
   writeFileContent(id: string, data: Blob | ArrayBuffer, type: string): Promise<SetFailure | null>
   editNode(id: string, edit: NodeEdit): Promise<SetFailure | null>
-  /** Not recursive: a parent and its child in one call fails both. */
+  /** Several edits at once; a name already taken at the destination gets a number added. */
+  editNodes(edits: Record<string, NodeEdit>): Promise<SetFailure | null>
+  /** Id of the Trash, created if need be; null where the server cannot keep one. */
+  trash(): Promise<string | null>
+  /** For good, and whatever is inside a folder goes with it. */
   destroyNodes(ids: string[]): Promise<SetFailure | null>
   /** null for a node that has no content (a directory). */
   readFile(node: FileNode): Promise<Blob | null>

@@ -19,6 +19,8 @@ let created: Array<{ name: string; parentId: string | null; type: string }> = []
 let hasProvider = true
 let edited: Array<{ id: string; edit: Record<string, unknown> }> = []
 let editFailure: SetFailure | null = null
+let batches: Array<Record<string, unknown>> = []
+let trashId: string | null = 'trash'
 
 const files = {
   syncNodes: () =>
@@ -42,6 +44,13 @@ const files = {
     edited.push({ id, edit })
     return Promise.resolve(editFailure)
   },
+  editNodes: (edits: Record<string, unknown>) => {
+    batches.push(edits)
+    return Promise.resolve(editFailure)
+  },
+  trash: () => Promise.resolve(trashId),
+  listChildren: (parentId: string | null) =>
+    Promise.resolve(tree.filter((n) => n.parentId === parentId)),
   readFile: () => Promise.resolve(new Blob(['content'])),
 }
 
@@ -53,16 +62,19 @@ const {
   createFolder,
   deleteNodes,
   downloadNode,
+  emptyTrash,
   moveNodes,
   packArchive,
+  restoreNodes,
   setExecutable,
+  trashNodes,
   uploadFiles,
 } = await import('./files')
 
 const node = (id: string, parentId: string | null): FileNode => ({
-    id,
-    parentId,
-    role: null,
+  id,
+  parentId,
+  role: null,
   nodeType: parentId === null ? 'directory' : 'file',
   name: id,
   blobId: null,
@@ -83,82 +95,48 @@ beforeEach(() => {
   tree = []
   edited = []
   editFailure = null
+  batches = []
+  trashId = 'trash'
 })
 
-describe('deleting a folder', () => {
-  it('moves nodes to the server Trash when one exists', async () => {
-    tree = [
-      { ...node('trash', null), role: 'trash' },
-      node('document', null),
-      node('folder', null),
-      node('nested', 'folder'),
-    ]
+describe('moving to the Trash', () => {
+  it('moves everything in one go and refreshes once', async () => {
+    expect(await trashNodes('acc', ['document', 'folder'])).toEqual({ error: null })
 
-    expect(await deleteNodes('acc', ['document', 'folder'])).toBeNull()
+    expect(batches).toEqual([{ document: { parentId: 'trash' }, folder: { parentId: 'trash' } }])
+    expect(synced).toEqual(['acc'])
+  })
 
-    expect(edited).toEqual([
-      { id: 'document', edit: { parentId: 'trash' } },
-      { id: 'folder', edit: { parentId: 'trash' } },
-    ])
+  it('touches nothing where the server has no Trash, rather than deleting for good', async () => {
+    trashId = null
+
+    expect(await trashNodes('acc', ['document'])).toBeNull()
+
+    expect(batches).toEqual([])
     expect(destroyed).toEqual([])
   })
 
-  it('permanently destroys nodes already in Trash', async () => {
-    tree = [{ ...node('trash', null), role: 'trash' }, node('document', 'trash')]
+  it('restores the folder and the name, which the Trash may have changed', async () => {
+    await restoreNodes('acc', [{ ...node('n1', 'home'), name: 'a.txt' }])
 
-    await deleteNodes('acc', ['document'])
-
-    expect(destroyed).toEqual([['document']])
+    expect(batches).toEqual([{ n1: { parentId: 'home', name: 'a.txt' } }])
   })
 
-  it('does not permanently delete an ordinary sibling selected with Trash', async () => {
-    tree = [
-      { ...node('trash', null), role: 'trash' },
-      node('document', null),
-      node('old', 'trash'),
-    ]
+  it('empties by destroying what is inside and keeping the Trash itself', async () => {
+    tree = [node('old', 'trash'), node('elsewhere', 'home')]
 
-    await deleteNodes('acc', ['trash', 'document'])
+    await emptyTrash('acc', 'trash')
 
-    expect(edited).toEqual([{ id: 'document', edit: { parentId: 'trash' } }])
-    expect(destroyed).toEqual([['old'], ['trash']])
+    expect(destroyed).toEqual([['old']])
   })
+})
 
-  it('destroys the deepest level first, one call per level', async () => {
-    /*
-     * The server refuses a parent and its child in the same call — the child
-     * comes back willDestroy and the parent nodeHasChildren — so the subtree
-     * has to be taken apart from the leaves up.
-     */
-    tree = [node('root', null), node('mid', 'root'), node('leaf', 'mid'), node('other', null)]
-
-    expect(await deleteNodes('acc', ['root'])).toBeNull()
-
-    expect(destroyed).toEqual([['leaf'], ['mid'], ['root']])
-  })
-
-  it('leaves everything outside the subtree alone', async () => {
-    tree = [node('root', null), node('child', 'root'), node('other', null)]
-
-    await deleteNodes('acc', ['root'])
-
-    expect(destroyed.flat()).not.toContain('other')
-  })
-
-  it('takes siblings at the same depth in one call', async () => {
-    tree = [node('root', null), node('a', 'root'), node('b', 'root')]
-
-    await deleteNodes('acc', ['a', 'b'])
-
-    expect(destroyed).toHaveLength(1)
-    expect(destroyed[0]!.sort()).toEqual(['a', 'b'])
-  })
-
+describe('deleting for good', () => {
   it('reports the first refusal but still resyncs, so the tree is not left lying', async () => {
-    tree = [node('root', null)]
     destroyFailure = { type: 'forbidden', permanent: true }
 
     expect(await deleteNodes('acc', ['root'])).toBe('forbidden')
+    expect(destroyed).toEqual([['root']])
     expect(synced).toEqual(['acc'])
   })
 })

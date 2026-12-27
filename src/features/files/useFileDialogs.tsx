@@ -33,41 +33,40 @@ export function useFileDialogs({
 }) {
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const movePicker = useRef<HTMLSpanElement>(null)
-  const { movesToTrash, remove } = actions
 
-  const removeChecked = () => {
-    const ids = [...checked]
-    const moved = movesToTrash(ids)
-    setDialog({
-      kind: 'delete',
-      title: moved ? t('files.moveToTrash') : t('files.delete'),
-      message: moved ? t('files.moveToTrash.confirm') : t('files.delete.selection'),
-      confirmLabel: moved ? t('files.moveToTrash') : t('files.delete'),
-      onConfirm: () => {
-        clear()
-        if (previewId && ids.includes(previewId)) closePreview()
-        void remove(ids)
-      },
+  const confirmDelete = (message: string, onConfirm: () => void, title = t('files.delete')) =>
+    setDialog({ kind: 'delete', title, message, confirmLabel: title, onConfirm })
+
+  const confirmEmptyTrash = () =>
+    confirmDelete(
+      t('files.emptyTrash.confirm'),
+      () => void actions.emptyTrash(),
+      t('files.emptyTrash'),
+    )
+
+  /** Into the Trash without asking, since that can be undone; anything final asks first. */
+  const removeNodes = async (ids: string[], question: string) => {
+    const done = () => {
+      clear()
+      if (previewId && ids.includes(previewId)) closePreview()
+    }
+    // The Trash cannot go into itself; deleting it means emptying it.
+    const movable = ids.filter((id) => id !== actions.trashId)
+    if (!movable.length) return confirmEmptyTrash()
+    if (!actions.inTrash && (await actions.moveToTrash(movable))) return done()
+    confirmDelete(question, () => {
+      done()
+      void actions.remove(movable)
     })
   }
 
-  const removeOne = (node: FileNode) => {
-    const moved = movesToTrash([node.id])
-    setDialog({
-      kind: 'delete',
-      title: moved ? t('files.moveToTrash') : t('files.delete'),
-      message: moved
-        ? t('files.moveToTrash.confirm')
-        : node.nodeType === 'directory'
-          ? t('files.deleteFolder.confirm')
-          : t('files.delete.confirm'),
-      confirmLabel: moved ? t('files.moveToTrash') : t('files.delete'),
-      onConfirm: () => {
-        if (previewId === node.id) closePreview()
-        void remove([node.id])
-      },
-    })
-  }
+  const removeChecked = () => void removeNodes([...checked], t('files.delete.selection'))
+
+  const removeOne = (node: FileNode) =>
+    void removeNodes(
+      [node.id],
+      node.nodeType === 'directory' ? t('files.deleteFolder.confirm') : t('files.delete.confirm'),
+    )
 
   const content = (
     <>
@@ -130,6 +129,7 @@ export function useFileDialogs({
     content,
     isOpen: dialog !== null,
     movePicker,
+    confirmEmptyTrash,
     openMove: () => setDialog({ kind: 'move', anchor: movePicker.current }),
     openNewFolder: () => setDialog({ kind: 'newFolder' }),
     openRename: (node: FileNode) => setDialog({ kind: 'rename', node }),

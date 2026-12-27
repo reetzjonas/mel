@@ -274,10 +274,6 @@ test('a file from Files is attached by reference and opens from the event', asyn
   await page.getByRole('link', { name: 'Files' }).first().click()
   await page.getByRole('checkbox', { name: `Select ${name}` }).click()
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
-  await page
-    .getByRole('dialog', { name: 'Delete' })
-    .getByRole('button', { name: 'Delete', exact: true })
-    .click()
   await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0, { timeout: 15_000 })
 })
 

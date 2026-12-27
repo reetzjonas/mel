@@ -152,7 +152,7 @@ they are, folders walked to the leaves. Single-file download stays where it
 was, in the preview pane — that case needs no archive and no library.
 
 The tree for the walk comes from the server (`FileNode/query` + `/get`), not
-the local mirror, for the same reason the recursive delete does: a stale copy
+the local mirror: a stale copy
 misses exactly the child that matters, and here that means quietly leaving a
 file out of an archive somebody is about to keep.
 
@@ -258,12 +258,20 @@ uses the localized role name and a matching icon rather than the server's
 ordinary folder presentation. Unknown roles stay ordinary folders so a future
 registration never hides a node.
 
-When a directory carries the `trash` role, delete moves nodes into it and offers
-an Undo snackbar that restores them to the folder they came from. Deleting a
-node already under Trash remains permanent. Servers without a Trash expose the
-old permanent-delete behavior unchanged. Stalwart 0.16 advertises FileNode but
-does not create any role folders in the seeded account, so this is covered by
-unit tests rather than its FileNode end-to-end flow.
+Deleting moves into the folder with the `trash` role, without asking first,
+and offers an Undo that restores both the folder and the name: the Trash may
+already hold one of the same name, and the server then numbers the newcomer
+(`onExists: 'rename'`). What is in there still counts against the quota until
+someone empties it, from the toolbar inside the Trash or by deleting the Trash
+itself.
+
+Stalwart 1.2.4 keeps roles but creates no folders, so mel makes the Trash on the
+first delete and reads it back to see that the role stuck. 0.16 accepted a role
+and dropped it; there the folder is taken out again.
+
+**Nothing is deleted for good without a question.** `trashNodes` answers null
+when there is no Trash to be had, and only then does the browser ask whether to
+delete permanently. It never falls back on its own.
 
 ## What the server does that the spec does not say
 
@@ -280,23 +288,18 @@ server returns every property it set itself; Stalwart returns the id alone. So
 `size`, the real `blobId` and the timestamps only appear after a follow-up
 fetch — which is what `syncFileTree()` does after every write.
 
-**A parent and its child in one destroy call fails both.** The child comes back
-`willDestroy` and the parent `nodeHasChildren`, and no ordering inside the array
-helps. `deleteNodes` therefore groups the subtree by depth and sends one call
-per level, deepest first. The provider's `destroyNodes` stays a straight
-pass-through and does not recurse.
+**A folder with children is refused as `nodeHasChildren`** unless the call says
+`onDestroyRemoveChildren`, which `destroyNodes` always does. One id then takes
+the whole subtree along, however many nodes it holds.
 
 **`parentId: null` is not how you ask for the top level.** That is the separate
 `isTopLevel: true` filter condition; a null parent in a query is refused.
 
-**An unsupported filter condition is ignored, not refused.** `{role: 'trash'}`,
-`{hasAnyRole: false}` and `{totalNonsense: 1}` each return the _unfiltered_ set
-rather than `unsupportedFilter`, so a query built on a condition the server does
-not implement looks like it matched everything instead of failing. `role` and
-`hasAnyRole` are in that group — `role` is a TODO on both sides in Stalwart
-(discarded on write, ignored in queries), which is why mel has no concept of
-server-assigned folder roles; see issue #76. `parentId`, `isTopLevel` and
-`ancestorId` are honoured.
+**Stalwart 0.16 ignores a filter condition it does not support.** `{role:
+'trash'}` returned the _unfiltered_ set there, so a delete built on it would have
+moved files into an arbitrary folder. 1.2.4 implements `role` and refuses unknown
+conditions with `unsupportedFilter`, but mel still looks for the Trash in the
+top-level listing, which is right on both.
 
 **A file may be created with no blob at all.** The draft calls `blobId` required
 for `nodeType: "file"`, Stalwart accepts it as null — so a file node in the wild

@@ -1,6 +1,5 @@
 import type { FileNode } from '../domain/file'
 import { archiveEntries, writeArchive } from '../lib/archive'
-import { deepestFirst, withDescendants } from '../lib/fileTree'
 import type { FilesProvider, SetFailure } from '../providers/types'
 import { connectionFor } from '../sync/connections'
 import { syncFileTree } from '../sync/engine'
@@ -113,57 +112,43 @@ export async function uploadFiles(
   return failed
 }
 
-/**
- * Delete nodes, descending into folders first.
- *
- * The server takes one level at a time — a parent and its child in the same
- * call fails both — so the subtree is walked deepest-first. The tree comes
- * from the server rather than the local mirror for the same reason the folder
- * delete does: a stale local copy would miss exactly the child that blocks it.
- */
-export async function deleteNodes(accountId: string, ids: string[]): Promise<string | null> {
+/** Move nodes to the Trash; null, with nothing touched, where there is none to be had. */
+export async function trashNodes(
+  accountId: string,
+  ids: string[],
+): Promise<{ error: string | null } | null> {
   const files = await provider(accountId)
-  if (!files) return 'noProvider'
-  const all = (await files.syncNodes()).created
-
-  const trash = all.find((node) => node.role === 'trash' && node.nodeType === 'directory')
-  const parentOf = new Map(all.map((node) => [node.id, node.parentId]))
-  const isInTrash = (id: string) => {
-    const seen = new Set<string>()
-    for (let at: string | null = id; at !== null && !seen.has(at); at = parentOf.get(at) ?? null) {
-      if (at === trash?.id) return true
-      seen.add(at)
-    }
-    return false
-  }
-
-  // A Trash turns delete into a reversible re-parent. Nodes already there, and
-  // the Trash itself, retain the explicit permanent-delete behavior. Split a
-  // mixed root selection so choosing Trash alongside another folder cannot
-  // accidentally destroy the other folder too.
-  const toTrash = trash ? ids.filter((id) => id !== trash.id && !isInTrash(id)) : []
-  const toDestroy = ids.filter((id) => !toTrash.includes(id))
-  if (trash && toTrash.length) {
-    let failed: string | null = null
-    for (const id of toTrash) {
-      const failure = await files.editNode(id, { parentId: trash.id })
-      if (failure && !failed) failed = message(failure)
-    }
-    for (const level of deepestFirst(all, withDescendants(all, toDestroy))) {
-      const failure = await files.destroyNodes(level)
-      if (failure && !failed) failed = message(failure)
-    }
-    await syncFileTree(accountId)
-    return failed
-  }
-
-  let failed: string | null = null
-  for (const level of deepestFirst(all, withDescendants(all, toDestroy))) {
-    const failure = await files.destroyNodes(level)
-    if (failure && !failed) failed = message(failure)
-  }
+  if (!files) return { error: 'noProvider' }
+  const parentId = await files.trash()
+  if (!parentId) return null
+  const failure = await files.editNodes(Object.fromEntries(ids.map((id) => [id, { parentId }])))
   await syncFileTree(accountId)
-  return failed
+  return { error: message(failure) }
+}
+
+/**
+ * Put nodes back as they were before trashNodes.
+ *
+ * The name is part of it: the Trash may have held one of the same name, and
+ * the server then numbered the newcomer.
+ */
+export function restoreNodes(accountId: string, nodes: FileNode[]): Promise<string | null> {
+  return write(accountId, (files) =>
+    files.editNodes(
+      Object.fromEntries(nodes.map(({ id, parentId, name }) => [id, { parentId, name }])),
+    ),
+  )
+}
+
+/** Delete nodes for good, folders with everything in them. */
+export function deleteNodes(accountId: string, ids: string[]): Promise<string | null> {
+  return write(accountId, (files) => files.destroyNodes(ids))
+}
+
+export function emptyTrash(accountId: string, trashId: string): Promise<string | null> {
+  return write(accountId, async (files) =>
+    files.destroyNodes((await files.listChildren(trashId)).map((n) => n.id)),
+  )
 }
 
 export async function downloadNode(accountId: string, node: FileNode): Promise<Blob | null> {
@@ -174,10 +159,9 @@ export async function downloadNode(accountId: string, node: FileNode): Promise<B
 /**
  * Pack a selection — files, folders, or both — into one zip.
  *
- * The tree comes from the server rather than the local mirror, for the same
- * reason the recursive delete does: a stale copy would miss exactly the child
- * that matters, and here that means quietly leaving a file out of an archive
- * somebody is about to keep.
+ * The tree comes from the server rather than the local mirror: a stale copy
+ * would miss exactly the child that matters, and quietly leave a file out of an
+ * archive somebody is about to keep.
  *
  * Null with no error means there was nothing to pack — an empty selection, or
  * one holding only nodes with no content.

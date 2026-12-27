@@ -9,9 +9,12 @@ import type { Selection } from '../../lib/selection'
 import {
   createFolder,
   deleteNodes,
+  emptyTrash,
   moveNodes,
   packArchive,
   renameNode,
+  restoreNodes,
+  trashNodes,
   uploadFiles,
 } from '../../services/files'
 
@@ -67,26 +70,22 @@ export function useFileActions(
     clear()
   }
 
-  const movesToTrash = (ids: string[]) =>
-    Boolean(
-      trash &&
-      !ids.includes(trash.id) &&
-      !ids.some((id) => isInFolder(allNodes ?? [], id, trash.id)),
-    )
-
-  const remove = async (ids: string[]) => {
-    const moved = movesToTrash(ids)
+  /** False, with nothing touched, where the server has no Trash to offer. */
+  const moveToTrash = async (ids: string[]): Promise<boolean> => {
+    const before = (allNodes ?? []).filter((n) => ids.includes(n.id))
     setBusy(true)
     try {
-      const error = await deleteNodes(accountId, ids)
-      if (error) report(error)
-      else if (moved) {
+      const result = await trashNodes(accountId, ids)
+      if (!result) return false
+      if (result.error) report(result.error)
+      else {
         showSnackbar({
           message: t('files.movedToTrash'),
           actionLabel: t('mail.undo'),
-          action: () => void run(() => moveNodes(accountId, ids, folderId)),
+          action: () => void run(() => restoreNodes(accountId, before)),
         })
       }
+      return true
     } finally {
       setBusy(false)
     }
@@ -96,12 +95,17 @@ export function useFileActions(
     busy,
     upload,
     downloadChecked,
-    movesToTrash,
-    remove,
-    canTrash: () => Boolean(trash && !isInFolder(allNodes ?? [], folderId, trash.id)),
+    trashId: trash?.id,
+    atTrash: trash !== undefined && folderId === trash.id,
+    inTrash: trash !== undefined && isInFolder(allNodes ?? [], folderId, trash.id),
+    moveToTrash,
+    remove: (ids: string[]) => run(() => deleteNodes(accountId, ids)),
+    emptyTrash: () => run(async () => (trash ? emptyTrash(accountId, trash.id) : null)),
     newFolder: (name: string) => run(() => createFolder(accountId, folderId, name)),
     rename: (id: string, name: string) => run(() => renameNode(accountId, id, name)),
-    move: (ids: string[], parentId: string | null) =>
-      run(() => moveNodes(accountId, ids, parentId)),
+    move: async (ids: string[], parentId: string | null) => {
+      if (parentId !== null && parentId === trash?.id) await moveToTrash(ids)
+      else await run(() => moveNodes(accountId, ids, parentId))
+    },
   }
 }

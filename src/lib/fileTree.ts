@@ -3,9 +3,8 @@ import type { FileNode } from '../domain/file'
 /**
  * Pure tree arithmetic over a flat node list — no Dexie, no provider.
  *
- * Both callers need the same descendant walk: deleting has to take a subtree
- * apart leaf-first, and a move has to refuse the destinations that sit inside
- * what is being moved.
+ * An archive walks a folder to its leaves, and a move has to refuse the
+ * destinations that sit inside what is being moved: the same descendant walk.
  */
 
 /** The given nodes plus everything beneath them. */
@@ -23,26 +22,6 @@ export function withDescendants(all: FileNode[], roots: string[]): Set<string> {
   }
   for (const id of roots) walk(id)
   return out
-}
-
-/** Ids grouped by depth, deepest level first. */
-export function deepestFirst(all: FileNode[], ids: Set<string>): string[][] {
-  const parentOf = new Map(all.map((n) => [n.id, n.parentId]))
-  const depth = (id: string) => {
-    let d = 0
-    const seen = new Set<string>([id])
-    for (let p = parentOf.get(id); p != null && !seen.has(p); p = parentOf.get(p)) {
-      seen.add(p)
-      d++
-    }
-    return d
-  }
-  const levels = new Map<number, string[]>()
-  for (const id of ids) {
-    const d = depth(id)
-    levels.set(d, [...(levels.get(d) ?? []), id])
-  }
-  return [...levels.entries()].sort((a, b) => b[0] - a[0]).map(([, list]) => list)
 }
 
 /**

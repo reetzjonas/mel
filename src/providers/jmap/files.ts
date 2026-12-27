@@ -126,19 +126,51 @@ export function createJmapFiles(
       return err ? toSetFailure(err, PERMANENT) : null
     },
 
-    /**
-     * Destroy nodes, which the server takes strictly one level at a time.
-     *
-     * A parent and its child in the same call fails *both* — the child is
-     * refused as willDestroy and the parent as nodeHasChildren — so a caller
-     * removing a subtree has to work leaf-first across separate calls. This
-     * takes ids as given; it is not a recursive delete.
-     */
+    async editNodes(edits: Record<string, NodeEdit>) {
+      let failure: SetFailure | null = null
+      for (const ids of chunkIds(Object.keys(edits), limits.maxObjectsInSet)) {
+        const b = batch()
+        const s = b.call<SetResponse<unknown>>('FileNode/set', {
+          accountId,
+          onExists: 'rename',
+          update: Object.fromEntries(ids.map((id) => [id, edits[id]])),
+        })
+        await b.send()
+        const [err] = Object.values(s.result.notUpdated ?? {})
+        if (err) failure ??= toSetFailure(err, PERMANENT)
+      }
+      return failure
+    },
+
+    async trash() {
+      const existing = async () =>
+        (await this.listChildren(null)).find((n) => n.role === 'trash')?.id ?? null
+      const found = await existing()
+      if (found || !modern) return found
+      const b = batch()
+      const s = b.call<SetResponse<{ id: string }>>('FileNode/set', {
+        accountId,
+        onExists: 'rename',
+        create: { t0: { '@type': 'Directory', name: 'Trash', parentId: null, role: 'trash' } },
+      })
+      await b.send()
+      const created = s.result.created?.['t0']
+      // Read back rather than trusted: Stalwart 0.16 accepts a role and drops
+      // it. Refused means another client made one in the meantime.
+      const id = await existing()
+      if (!id && created) await this.destroyNodes([created.id])
+      return id
+    },
+
     async destroyNodes(ids: string[]) {
       let failure: SetFailure | null = null
       for (const destroy of chunkIds(ids, limits.maxObjectsInSet)) {
         const b = batch()
-        const s = b.call<SetResponse<unknown>>('FileNode/set', { accountId, destroy })
+        const s = b.call<SetResponse<unknown>>('FileNode/set', {
+          accountId,
+          onDestroyRemoveChildren: true,
+          destroy,
+        })
         await b.send()
         const [err] = Object.values(s.result.notDestroyed ?? {})
         if (err) failure ??= toSetFailure(err, PERMANENT)

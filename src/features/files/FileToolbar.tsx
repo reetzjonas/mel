@@ -13,8 +13,8 @@ import type { useFileSelection } from './useFileSelection'
 export function FileToolbar({
   trail,
   listing,
-  actions: { busy, upload, downloadChecked, canTrash },
-  dialogs: { movePicker, openMove, openNewFolder, removeChecked },
+  actions: { busy, upload, downloadChecked, atTrash },
+  dialogs: { movePicker, openMove, openNewFolder, removeChecked, confirmEmptyTrash },
   drag: { draggingRef, onDropNodes },
   picker,
 }: {
@@ -25,7 +25,7 @@ export function FileToolbar({
   drag: ReturnType<typeof useFileDrag>
   picker: React.RefObject<HTMLInputElement | null>
 }) {
-  const { filter, setFilter, showHidden, toggleHidden, selection } = listing
+  const { visibleChildren, filter, setFilter, showHidden, toggleHidden, selection } = listing
   const { selected: checked, clear, selecting, setSelecting } = selection
   return checked.size > 0 ? (
     <SelectionToolbar count={checked.size} onClear={clear}>
@@ -45,7 +45,7 @@ export function FileToolbar({
       </span>
       <SelectionActionButton
         icon="trash"
-        label={canTrash() ? t('files.moveToTrash') : t('files.delete')}
+        label={t('files.delete')}
         disabled={busy}
         onClick={removeChecked}
       />
@@ -77,12 +77,20 @@ export function FileToolbar({
               onSelect: () => setSelecting(!selecting),
               pressed: selecting,
             },
-            {
-              label: t('files.newFolder'),
-              icon: 'folderPlus',
-              disabled: busy,
-              onSelect: openNewFolder,
-            },
+            atTrash
+              ? {
+                  label: t('files.emptyTrash'),
+                  icon: 'trash',
+                  disabled: busy || !visibleChildren?.length,
+                  danger: true,
+                  onSelect: confirmEmptyTrash,
+                }
+              : {
+                  label: t('files.newFolder'),
+                  icon: 'folderPlus',
+                  disabled: busy,
+                  onSelect: openNewFolder,
+                },
           ]}
         />
       </div>
@@ -105,11 +113,11 @@ export function FileToolbar({
         </button>
         <button
           type="button"
-          disabled={busy}
-          onClick={openNewFolder}
+          disabled={busy || (atTrash && !visibleChildren?.length)}
+          onClick={atTrash ? confirmEmptyTrash : openNewFolder}
           className={secondaryButtonClass}
         >
-          {t('files.newFolder')}
+          {atTrash ? t('files.emptyTrash') : t('files.newFolder')}
         </button>
         <button
           type="button"
