@@ -168,9 +168,13 @@ have, and a native drag gives you a ghost image and nothing to position. Both
 edges resize as well as the whole block moving.
 
 **Month** uses the same HTML5 drag as mail onto folders, because that is the
-shape it is: chips picked up and dropped onto day cells, with the cell
-highlighting as a target. There is no time axis to preview, so a drop can only
-mean "this day instead" — the time and the length are kept.
+shape it is: chips picked up and dropped onto a day, with the day highlighting
+as a target. There is no time axis to preview, so a drop can only mean "this day
+instead" — the time and the length are kept. The target is the whole week row,
+which works out the day from the pointer: a bar over several days lies on top of
+the cells and would otherwise swallow the drop. A bar moves by the days between
+where it was picked up and where it is let go, so any of its days will do as a
+handle.
 
 The arithmetic is in `features/calendar/dragGeometry.ts`, away from the pointer
 handling, so snapping, the edges of the day and a block dragged inside out are
@@ -187,9 +191,9 @@ dropped instants back into a stored event.
   from the contact card.
 - **An invitation may not.** Somebody else organizes it; the dialog already
   refuses to edit one.
-- **An event running past midnight may not.** It is already drawn as a block
-  overflowing its column, and a drag would have to decide which day it belongs
-  to.
+- **An event running past midnight may not**, in the week and day grids. It is
+  drawn as one block per day, and dragging one of them would have to say what
+  becomes of the rest. In the month grid it is a bar and moves like any other.
 
 The affordance carries this: a movable block gets `cursor-grab`, everything
 else stays on `cursor-pointer`.

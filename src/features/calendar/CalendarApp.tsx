@@ -47,6 +47,7 @@ import { FileDropHint } from '../../ui/FileDropHint'
 import { useFileDrop } from '../../ui/useFileDrop'
 import { useCalendars, useEventNotifications, useEvents, useSelfIdentity } from './hooks'
 import { MonthGrid } from './MonthGrid'
+import { segmentsByDay } from './multiDay'
 import { NotificationsDialog } from './NotificationsDialog'
 import { ScopeDialog } from './ScopeDialog'
 import { TimeGrid } from './TimeGrid'
@@ -125,10 +126,10 @@ export function CalendarApp() {
     [birthdays, hidden],
   )
 
-  const byDay = useMemo(() => {
-    const map = new Map<string, Occurrence[]>()
+  /** Every occurrence on any of the days on screen, in start order. */
+  const occurrences = useMemo(() => {
     const all = [...visibleEvents, ...shownBirthdays]
-    if (!all.length || !grid.length) return map
+    if (!all.length || !grid.length) return []
     // Normalize to midnight: `anchor` (and thus week/day grids derived from
     // it) carries the real current time-of-day, which would otherwise shift
     // this window away from a clean day boundary and drop early events.
@@ -136,14 +137,10 @@ export function CalendarApp() {
     const last = grid[grid.length - 1]!
     const from = new Date(first.getFullYear(), first.getMonth(), first.getDate())
     const to = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1)
-    for (const occ of expandAll(all, from, to, VIEWER_ZONE)) {
-      const key = dayKey(occ.start)
-      const list = map.get(key) ?? []
-      list.push(occ)
-      map.set(key, list)
-    }
-    return map
+    return expandAll(all, from, to, VIEWER_ZONE)
   }, [visibleEvents, shownBirthdays, grid])
+  /** The agenda's days: an event on several is listed under each. */
+  const byDay = useMemo(() => segmentsByDay(occurrences, grid), [occurrences, grid])
 
   /*
    * The sidebar's "Upcoming" list — independent of `grid`/`anchor`, so
@@ -548,7 +545,7 @@ export function CalendarApp() {
             grid={grid}
             anchor={anchor}
             weekdays={weekdays}
-            byDay={byDay}
+            occurrences={occurrences}
             today={today}
             eventFor={eventFor}
             eventColor={eventColor}
@@ -563,7 +560,7 @@ export function CalendarApp() {
           <div className="hidden min-h-0 flex-1 sm:flex">
             <TimeGrid
               days={grid}
-              eventsByDay={byDay}
+              occurrences={occurrences}
               eventFor={eventFor}
               calendarColor={eventColor}
               onSlotClick={openNew}
@@ -577,43 +574,48 @@ export function CalendarApp() {
 
         {/* Mobile: agenda list for the visible range */}
         <div className="min-h-0 flex-1 overflow-y-auto sm:hidden">
-          {[...byDay.entries()]
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([key, occs]) => {
-              const past = key < today
-              return (
-                <div key={key}>
-                  {/* Only the text dims: the heading needs its opaque
+          {[...byDay.entries()].map(([key, segments]) => {
+            const past = key < today
+            return (
+              <div key={key}>
+                {/* Only the text dims: the heading needs its opaque
                       background to stay readable while it sticks. */}
-                  <div
-                    className={`sticky top-0 z-10 bg-surface/90 px-4 py-1 text-[11px] font-semibold tracking-[0.06em] uppercase backdrop-blur-sm ${key === today ? 'text-accent' : past ? 'text-ink-subtle/55' : 'text-ink-subtle'}`}
-                  >
-                    {agendaFmt.format(new Date(`${key}T12:00:00`))}
-                  </div>
-                  {occs.map((o, i) => {
-                    const ev = eventFor(o)
-                    const color = ev ? eventColor(ev) : null
-                    return (
-                      <button
-                        key={`${o.eventId}-${i}`}
-                        type="button"
-                        onClick={() => openEdit(o)}
-                        className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-2 ${past ? 'opacity-55' : ''}`}
-                      >
-                        <span
-                          className="h-8 w-1 shrink-0 rounded-full"
-                          style={{ backgroundColor: color ?? 'var(--mel-accent)' }}
-                        />
-                        <span className="w-14 shrink-0 text-xs text-ink-subtle tabular-nums">
-                          {o.allDay ? '—' : timeFmt.format(o.start)}
-                        </span>
-                        <span className="truncate text-sm">{ev?.title}</span>
-                      </button>
-                    )
-                  })}
+                <div
+                  className={`sticky top-0 z-10 bg-surface/90 px-4 py-1 text-[11px] font-semibold tracking-[0.06em] uppercase backdrop-blur-sm ${key === today ? 'text-accent' : past ? 'text-ink-subtle/55' : 'text-ink-subtle'}`}
+                >
+                  {agendaFmt.format(new Date(`${key}T12:00:00`))}
                 </div>
-              )
-            })}
+                {segments.map((seg, i) => {
+                  const o = seg.occ
+                  const ev = eventFor(o)
+                  const color = ev ? eventColor(ev) : null
+                  return (
+                    <button
+                      key={`${o.eventId}-${i}`}
+                      type="button"
+                      onClick={() => openEdit(o)}
+                      className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-2 ${past ? 'opacity-55' : ''}`}
+                    >
+                      <span
+                        className="h-8 w-1 shrink-0 rounded-full"
+                        style={{ backgroundColor: color ?? 'var(--mel-accent)' }}
+                      />
+                      <span className="w-14 shrink-0 text-xs text-ink-subtle tabular-nums">
+                        {/* A day it carries on from: when it ends, if it
+                              ends that day; a dash for a day it fills. */}
+                        {o.allDay || (seg.continuesBefore && seg.continuesAfter)
+                          ? '—'
+                          : seg.continuesBefore
+                            ? `– ${timeFmt.format(o.end)}`
+                            : timeFmt.format(o.start)}
+                      </span>
+                      <span className="truncate text-sm">{ev?.title}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )
+          })}
         </div>
       </div>
 

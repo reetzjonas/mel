@@ -2,6 +2,7 @@ import { Temporal } from 'temporal-polyfill'
 import type { CalendarEvent, EventPrivacy, FreeBusyStatus } from '../../domain/calendar'
 import { reminderOf, withReminder } from '../../lib/alerts'
 import { formatCategories, parseCategories } from '../../lib/categories'
+import { parseDuration } from '../../lib/recurrence'
 import {
   followStartDay,
   formOf,
@@ -34,7 +35,7 @@ export interface EventForm {
 // The controls edit local wall time, even across DST. The zone stays on the original event.
 function partsOf(start: string, duration: string) {
   const value = Temporal.PlainDateTime.from(start)
-  const end = value.add(Temporal.Duration.from(duration || 'PT1H'))
+  const end = value.add(parseDuration(duration || 'PT1H'))
   return {
     date: value.toPlainDate().toString(),
     time: value.toPlainTime().toString({ smallestUnit: 'minute' }),
