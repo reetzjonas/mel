@@ -336,11 +336,12 @@ test('a narrow window shows icons, not checkboxes, until selecting is turned on'
   await page.setViewportSize({ width: 500, height: 800 })
   await expect(box).toHaveCSS('opacity', '0')
 
+  // On a phone the button sits further left than the menu is wide.
+  await page.setViewportSize({ width: 375, height: 800 })
   await page.getByRole('button', { name: 'More file actions' }).click()
-  await page
-    .getByRole('menu', { name: 'More file actions' })
-    .getByRole('menuitemcheckbox', { name: 'Select' })
-    .click()
+  const menu = page.getByRole('menu', { name: 'More file actions' })
+  expect((await menu.boundingBox())!.x).toBeGreaterThanOrEqual(0)
+  await menu.getByRole('menuitemcheckbox', { name: 'Select' }).click()
   await expect(box).toHaveCSS('opacity', '1')
 
   await page.setViewportSize({ width: 1280, height: 720 })
