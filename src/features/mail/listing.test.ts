@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { EmailHeader, MailFilter } from '../../domain/email'
 import { db } from '../../storage/db'
 import { toEmailRow } from '../../storage/emailRow'
@@ -154,3 +154,34 @@ it('notifies subscribers of a changed header and a deletion', async () => {
   await db.emails.delete(['a', 'm1'])
   expect((await removed).emails).toEqual([])
 })
+
+/** Have something happen once the first read has its ids and rows, before it is shown. */
+function duringFirstRead(change: () => Promise<unknown>) {
+  const read = db.emails.bulkGet.bind(db.emails)
+  vi.spyOn(db.emails, 'bulkGet').mockImplementationOnce((async (keys: [string, string][]) => {
+    const rows = await read(keys)
+    await change()
+    return rows
+  }) as never)
+}
+
+const idsIn = (value: MailboxSnapshot) =>
+  value.emails?.map((e) => e.id) ?? value.conversations?.map((c) => c.latest.id)
+
+it.each([
+  ['arriving', false, () => db.emails.put(row(3)), ['m3', 'm2', 'm1']],
+  ['arriving', true, () => db.emails.put(row(3)), ['m3', 'm2', 'm1']],
+  ['moved away', false, () => db.emails.put(row(2, { mailboxIds: { archive: true } })), ['m1']],
+  ['moved away', true, () => db.emails.put(row(2, { mailboxIds: { archive: true } })), ['m1']],
+  ['deleted', false, () => db.emails.delete(['a', 'm2']), ['m1']],
+  ['deleted', true, () => db.emails.delete(['a', 'm2']), ['m1']],
+])(
+  'notices a message %s while the folder is first read (grouped: %s)',
+  async (_, grouped, change, ids) => {
+    await db.emails.bulkPut([row(1), row(2)])
+    duringFirstRead(change)
+    const listing = open('inbox', undefined, grouped)
+    const first = await snapshot(listing)
+    expect(idsIn(await snapshot(listing, first))).toEqual(ids)
+  },
+)
