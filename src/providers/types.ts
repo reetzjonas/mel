@@ -217,6 +217,8 @@ export interface CalendarEdit {
 export interface CalendarProvider {
   syncCalendars(sinceState?: string): Promise<SyncPage<Calendar>>
   syncEvents(sinceState?: string): Promise<SyncPage<CalendarEvent>>
+  /** Those of the events that still exist. */
+  getEvents(ids: string[]): Promise<CalendarEvent[]>
   createEvent(event: CalendarEvent): Promise<{ id: string | null; failure: SetFailure | null }>
   updateEvent(event: CalendarEvent): Promise<SetFailure | null>
   /** The events in an uploaded or attached .ics blob; null when it is not one. */
@@ -251,6 +253,8 @@ export interface AddressBookEdit {
 export interface ContactsProvider {
   syncAddressBooks(sinceState?: string): Promise<SyncPage<AddressBook>>
   syncContacts(sinceState?: string): Promise<SyncPage<Contact>>
+  /** Those of the cards that still exist. */
+  getContacts(ids: string[]): Promise<Contact[]>
   /** One request for the lot; the results line up with the input. */
   createContacts(
     contacts: Contact[],

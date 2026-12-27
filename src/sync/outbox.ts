@@ -7,11 +7,13 @@ import { db } from '../storage/db'
 import { openEnvelope, sealPlain } from '../storage/envelope'
 import { connectionFor } from './connections'
 import { syncAccount } from './engine'
+import { forgetUnsavedText } from './notes'
 import { calendarHandlers } from './outboxHandlers/calendar'
 import { contactHandlers } from './outboxHandlers/contacts'
 import { mailHandlers } from './outboxHandlers/mail'
 import { noteHandlers } from './outboxHandlers/notes'
 import { settingsHandlers } from './outboxHandlers/settings'
+import { letServerWin } from './pending'
 
 export type OutboxAction =
   | { kind: 'email.update'; updates: Record<string, Record<string, unknown>> }
@@ -242,7 +244,11 @@ async function drain(accountId: string): Promise<void> {
         // A permanently failed action never reaches the server, while the
         // optimistic local change already happened — so the next sync quietly
         // undoes what the user asked for. Say so loudly enough to diagnose:
-        // the count surfaces in the sync bar, the reason here.
+        // the count surfaces in the sync bar, the reason here. Something new
+        // stays: the server has no version of it to go back to.
+        const action = openEnvelope(row.payload) as OutboxAction
+        if (action.kind !== 'contact.create' && action.kind !== 'event.create')
+          await letServerWin(accountId, action)
         console.warn(`[mel] outbox action "${row.kind}" failed permanently and was dropped:`, e)
         await db.outbox.update(row.seq!, {
           status: 'failed',
@@ -315,15 +321,18 @@ export async function retryAction(seq: number): Promise<void> {
 /**
  * Throw a queued action away.
  *
- * The local optimistic change stays until the next sync overwrites it from the
- * server — which is the point: discarding means "never mind, the server's
- * version wins", and the sync is what makes that true. Callers sync afterwards
- * so the list stops showing a change that is not going to happen.
+ * Discarding means "never mind, the server's version wins". The sync started
+ * here makes that true, by asking for the rows the action had changed: the
+ * server would not report them by itself, as nothing changed there.
  */
 export async function discardAction(seq: number): Promise<void> {
   const row = await db.outbox.get(seq)
   if (!row || row.status === 'inflight') return
+  // Sealed on a locked account, where the entry can still be thrown away.
+  const action = row.payload.plain as OutboxAction | undefined
+  if (action) await letServerWin(row.accountId, action)
   await db.outbox.delete(seq)
+  if (action?.kind === 'note.save') await forgetUnsavedText(row.accountId, action.noteId)
   void syncAccount(row.accountId).catch(() => {})
 }
 
