@@ -34,6 +34,21 @@ export function isHidden(node: FileNode): boolean {
   return node.name.startsWith('.')
 }
 
+/** The folders above a node, topmost first. */
+export function ancestorsIn(all: FileNode[]): (node: FileNode) => FileNode[] {
+  const byId = new Map(all.map((n) => [n.id, n]))
+  return (node) => {
+    const above: FileNode[] = []
+    for (let at = node.parentId; at !== null;) {
+      const parent = byId.get(at)
+      if (!parent || above.includes(parent)) break
+      above.unshift(parent)
+      at = parent.parentId
+    }
+    return above
+  }
+}
+
 /** Whether a node is the given folder or is nested below it. */
 export function isInFolder(all: FileNode[], id: string | null, folderId: string): boolean {
   const parentOf = new Map(all.map((n) => [n.id, n.parentId]))

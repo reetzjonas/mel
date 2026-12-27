@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import type { FileNode } from '../../domain/file'
+import { ancestorsIn } from '../../lib/fileTree'
 import { t } from '../../lib/i18n'
 import { Icon } from '../../ui/Icon'
 import { modalPanelClass } from '../../ui/styles'
@@ -7,8 +8,11 @@ import { useMobileViewport, useModal } from '../../ui/useModal'
 import { useMobileLayout, usePopover, usePopoverPosition } from '../../ui/usePopover'
 import { nodeLabel } from './nodePresentation'
 
+const fullPath = (o: { name: string; path: string }) => (o.path ? `${o.path} / ${o.name}` : o.name)
+
 export function MoveDialog({
   title,
+  all,
   targets,
   atTopLevel,
   anchor,
@@ -16,6 +20,7 @@ export function MoveDialog({
   onClose,
 }: {
   title: string
+  all: FileNode[]
   targets: FileNode[]
   atTopLevel: boolean
   anchor: HTMLElement | null
@@ -23,9 +28,13 @@ export function MoveDialog({
   onClose: () => void
 }) {
   // Moving to the top level is only an option when it is not where they are.
-  const options: Array<{ id: string | null; name: string }> = [
+  const above = ancestorsIn(all)
+  const options: Array<{ id: string | null; name: string; path?: string }> = [
     ...(atTopLevel ? [] : [{ id: null, name: t('files.move.top') }]),
-    ...targets.map((n) => ({ id: n.id as string | null, name: nodeLabel(n) })),
+    ...targets
+      .map((n) => ({ id: n.id, name: nodeLabel(n), path: above(n).map(nodeLabel).join(' / ') }))
+      // Each folder right behind the one it is in.
+      .sort((a, b) => fullPath(a).localeCompare(fullPath(b))),
   ]
   const panel = useRef<HTMLDivElement>(null)
   const mobile = useMobileLayout()
@@ -51,7 +60,12 @@ export function MoveDialog({
                   className="flex w-full items-center gap-2 rounded-control px-2 py-2 text-left text-sm transition-colors hover:bg-surface-2"
                 >
                   <Icon name="folder" size={15} className="shrink-0 text-accent" />
-                  <span className="truncate">{o.name}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate">{o.name}</span>
+                    {o.path && (
+                      <span className="block truncate text-xs text-ink-subtle">{o.path}</span>
+                    )}
+                  </span>
                 </button>
               </li>
             ))}

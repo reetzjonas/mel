@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { FileNode } from '../domain/file'
-import { copyTargets, isHidden, isInFolder, moveTargets, withDescendants } from './fileTree'
+import {
+  ancestorsIn,
+  copyTargets,
+  isHidden,
+  isInFolder,
+  moveTargets,
+  withDescendants,
+} from './fileTree'
 
 const dir = (id: string, parentId: string | null = null): FileNode => ({
   id,
@@ -50,6 +57,21 @@ describe('isHidden', () => {
 
   it('is false for an ordinary name', () => {
     expect(isHidden(dir('Notes'))).toBe(false)
+  })
+})
+
+describe('ancestorsIn', () => {
+  it('names the folders above a node, topmost first', () => {
+    const all = [dir('c', 'b'), dir('b', 'a'), dir('a')]
+
+    expect(ancestorsIn(all)(all[0]!).map((n) => n.id)).toEqual(['a', 'b'])
+  })
+
+  it('stops at a broken or cyclic parent chain', () => {
+    const all = [dir('x', 'y'), dir('y', 'x'), dir('lost', 'gone')]
+
+    expect(ancestorsIn(all)(all[2]!)).toEqual([])
+    expect(ancestorsIn(all)(all[0]!).length).toBeLessThanOrEqual(2)
   })
 })
 
