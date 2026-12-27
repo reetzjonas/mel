@@ -67,6 +67,7 @@ async function buildConnection(
           remoteAccountId,
           resolved.uploadUrl,
           resolved.downloadUrl,
+          limits,
           resolved.session.accounts[remoteAccountId]?.accountCapabilities[Cap.filenode],
         )
       : null,

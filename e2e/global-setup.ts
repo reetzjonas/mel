@@ -28,19 +28,6 @@ const CONTACTS = 'urn:ietf:params:jmap:contacts'
 const FILENODE = 'urn:ietf:params:jmap:filenode'
 const SIEVE = 'urn:ietf:params:jmap:sieve'
 
-/** File nodes grouped by depth, deepest level first. */
-function deepestFirst(nodes: Array<{ id: string; parentId: string | null }>): string[][] {
-  const parentOf = new Map(nodes.map((n) => [n.id, n.parentId]))
-  const depth = (id: string) => {
-    let d = 0
-    for (let p = parentOf.get(id); p != null; p = parentOf.get(p)) d++
-    return d
-  }
-  const levels = new Map<number, string[]>()
-  for (const n of nodes) levels.set(depth(n.id), [...(levels.get(depth(n.id)) ?? []), n.id])
-  return [...levels.entries()].sort((a, b) => b[0] - a[0]).map(([, ids]) => ids)
-}
-
 /** Everything else in the inbox is debris from an earlier run. */
 const SEEDED_INBOX = new Set([
   'Willkommen bei mel',
@@ -364,25 +351,20 @@ async function resetAccount(user: string, pass: string) {
   }
 
   if (fileAcc) {
-    const nodes = (
+    // Top level only, taking the subtrees along: a leftover folder may hold more
+    // nodes than the server lists or destroys by id in one call.
+    const top = (
       await jmap(
         auth,
         [CORE, FILENODE],
-        [['FileNode/get', { accountId: fileAcc, ids: null, properties: ['id', 'parentId'] }, 'c0']],
+        [['FileNode/query', { accountId: fileAcc, filter: { isTopLevel: true } }, 'c0']],
       )
-    ).methodResponses[0]![1] as { list: Array<{ id: string; parentId: string | null }> }
-    if (nodes.list.length) {
-      // Deepest first, one call per level: the server refuses a node and its
-      // parent in the same call, so a folder full of uploads has to be taken
-      // apart from the leaves up (docs/notes/filenode.md).
-      for (const level of deepestFirst(nodes.list)) {
-        await jmap(
-          auth,
-          [CORE, FILENODE],
-          [['FileNode/set', { accountId: fileAcc, destroy: level }, 'c0']],
-        )
-      }
-      removed.push(`${nodes.list.length} file node(s)`)
+    ).methodResponses[0]![1] as { ids: string[] }
+    if (top.ids.length) {
+      const purge = { accountId: fileAcc, destroy: top.ids, onDestroyRemoveChildren: true }
+      const done = (await jmap(auth, [CORE, FILENODE], [['FileNode/set', purge, 'c0']]))
+        .methodResponses[0]![1] as { destroyed?: string[] }
+      removed.push(`${done.destroyed?.length ?? 0} file node(s)`)
     }
   }
 

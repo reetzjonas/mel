@@ -47,6 +47,20 @@ also why the sync engine grew a public entry point for this one collection:
 running the whole account sync behind a folder rename would drag every message
 header along with it.
 
+### More nodes than the server handles at once
+
+Stalwart takes 500 objects per `/get` and per `/set` (`maxObjectsInGet`,
+`maxObjectsInSet`) and refuses more with `requestTooLarge`. The first sync asks
+for `ids: null`, so at 501 nodes it failed every time, and notes and synced
+settings, which are read from the same tree, went with it. Deleting and zipping
+fetch the whole tree as well and failed the same way.
+
+`fetchAll` in `collectionSync.ts` now falls back to paging through `/query`, for
+the types that have one (FileNode, ContactCard, CalendarEvent). `listChildren`
+always pages, and `destroyNodes` splits its ids. `FileNode/queryChanges` is not
+used: folders are listed from the local mirror, which `FileNode/changes` already
+keeps up to date.
+
 ## Selecting, moving, dragging
 
 The row icon doubles as the checkbox, exactly as the avatar does in the mail
@@ -299,8 +313,8 @@ upload into it, assert the size the _server_ reports (which is what proves the
 content was stored rather than an empty node created), preview, rename, then
 delete the folder whole. Desktop-only, like every other state-mutating spec.
 
-`e2e/global-setup.ts` purges file nodes as part of the reset, deepest level
-first. Without that, a run that fails before its own cleanup leaves uploads
+`e2e/global-setup.ts` purges file nodes as part of the reset, by destroying the
+top level with `onDestroyRemoveChildren`. Without that, a run that fails before its own cleanup leaves uploads
 behind for the next one — the accumulation described in `e2e-stability.md`,
 which is exactly how it was found here.
 

@@ -1,10 +1,10 @@
 import type { FileNode } from '../../domain/file'
-import type { FilesProvider, NewFile, NodeEdit } from '../types'
-import { Batch } from './client/request'
+import type { FilesProvider, NewFile, NodeEdit, SetFailure } from '../types'
+import { Batch, chunkIds } from './client/request'
 import { PERMANENT_SET_ERRORS, toSetFailure } from './client/errors'
 import type { Transport } from './client/transport'
-import { Cap, type GetResponse, type QueryResponse, type SetResponse } from './client/types/core'
-import { syncCollection } from './collectionSync'
+import { Cap, type CoreCapability, type SetResponse } from './client/types/core'
+import { fetchPaged, syncCollection } from './collectionSync'
 import { toFileNode, type JmapFileNode } from './mappers/files'
 
 const USING = [Cap.core, Cap.filenode]
@@ -16,9 +16,11 @@ export function createJmapFiles(
   accountId: string,
   uploadUrl: string,
   downloadUrl: string,
+  limits: Pick<CoreCapability, 'maxObjectsInGet' | 'maxObjectsInSet'>,
   capability?: unknown,
 ): FilesProvider {
   const batch = () => new Batch(transport, USING)
+  const nodes = { type: 'FileNode', accountId, map: toFileNode, pageSize: limits.maxObjectsInGet }
   // The draft kept the same URN; -20 advertises the new node type names.
   const modern =
     typeof capability === 'object' &&
@@ -52,27 +54,14 @@ export function createJmapFiles(
 
   return {
     syncNodes(sinceState) {
-      return syncCollection<JmapFileNode, FileNode>(
-        batch,
-        { type: 'FileNode', accountId, map: toFileNode },
-        sinceState,
-      )
+      return syncCollection<JmapFileNode, FileNode>(batch, nodes, sinceState)
     },
 
     async listChildren(parentId: string | null): Promise<FileNode[]> {
-      const b = batch()
       // A top-level listing filters on isTopLevel; `parentId: null` is not the
       // same thing and the server does not accept it.
-      const q = b.call<QueryResponse>('FileNode/query', {
-        accountId,
-        filter: parentId === null ? { isTopLevel: true } : { parentId },
-      })
-      const g = b.call<GetResponse<JmapFileNode>>('FileNode/get', {
-        accountId,
-        '#ids': q.ref('/ids'),
-      })
-      await b.send()
-      return g.result.list.map(toFileNode)
+      const filter = parentId === null ? { isTopLevel: true } : { parentId }
+      return (await fetchPaged(batch, nodes, limits.maxObjectsInGet, filter)).created
     },
 
     async createDirectory(name, parentId) {
@@ -146,11 +135,15 @@ export function createJmapFiles(
      * takes ids as given; it is not a recursive delete.
      */
     async destroyNodes(ids: string[]) {
-      const b = batch()
-      const s = b.call<SetResponse<unknown>>('FileNode/set', { accountId, destroy: ids })
-      await b.send()
-      const errs = Object.values(s.result.notDestroyed ?? {})
-      return errs.length ? toSetFailure(errs[0], PERMANENT) : null
+      let failure: SetFailure | null = null
+      for (const destroy of chunkIds(ids, limits.maxObjectsInSet)) {
+        const b = batch()
+        const s = b.call<SetResponse<unknown>>('FileNode/set', { accountId, destroy })
+        await b.send()
+        const [err] = Object.values(s.result.notDestroyed ?? {})
+        if (err) failure ??= toSetFailure(err, PERMANENT)
+      }
+      return failure
     },
 
     async readFile(node: FileNode): Promise<Blob | null> {

@@ -8,6 +8,9 @@ import type { Invocation, JmapRequest } from './client/types/core'
 const UPLOAD = 'https://example.test/upload/{accountId}/'
 const DOWNLOAD = 'https://example.test/download/{accountId}/{blobId}/{name}?accept={type}'
 
+/** Small enough that a test can go past them with a handful of nodes. */
+const LIMITS = { maxObjectsInGet: 2, maxObjectsInSet: 2 }
+
 /**
  * A transport answering each call by its method name, so a test names what
  * the server says rather than counting positions in an array.
@@ -45,7 +48,7 @@ function serverAnswering(
     fetchRaw,
   } as unknown as Transport
   return {
-    provider: createJmapFiles(transport, 'acc', UPLOAD, DOWNLOAD, capability),
+    provider: createJmapFiles(transport, 'acc', UPLOAD, DOWNLOAD, LIMITS, capability),
     sent,
     fetchRaw,
   }
@@ -168,7 +171,7 @@ describe('syncing the file tree', () => {
 describe('listing a directory', () => {
   it('filters on the parent and fetches the nodes in the same request', async () => {
     const { provider, sent } = serverAnswering({
-      'FileNode/query': { ids: ['f1'] },
+      'FileNode/query': { ids: ['f1'], total: 1 },
       'FileNode/get': { list: [{ id: 'f1', name: 'a.txt' }], state: 's' },
     })
 
@@ -189,6 +192,27 @@ describe('listing a directory', () => {
     await provider.listChildren(null)
 
     expect(sent[0]!.methodCalls[0]![1]).toMatchObject({ filter: { isTopLevel: true } })
+  })
+
+  it('pages through a folder holding more than the server returns at once', async () => {
+    const { provider, sent } = serverAnswering({
+      'FileNode/query': [
+        { queryState: 'q', ids: ['f1', 'f2'], total: 3 },
+        { queryState: 'q', ids: ['f3'], total: 3 },
+      ],
+      'FileNode/get': [
+        { list: [{ id: 'f1' }, { id: 'f2' }], state: 's' },
+        { list: [{ id: 'f3' }], state: 's' },
+      ],
+    })
+
+    const children = await provider.listChildren('dir-1')
+
+    expect(children.map((n) => n.id)).toEqual(['f1', 'f2', 'f3'])
+    expect(sent.map((r) => r.methodCalls[0]![1])).toMatchObject([
+      { filter: { parentId: 'dir-1' }, position: 0, limit: 2 },
+      { filter: { parentId: 'dir-1' }, position: 2, limit: 2 },
+    ])
   })
 })
 
@@ -317,6 +341,17 @@ describe('destroying nodes', () => {
       type: 'nodeHasChildren',
       permanent: true,
     })
+  })
+
+  it('splits a level larger than the server takes in one call', async () => {
+    const { provider, sent } = serverAnswering({
+      'FileNode/set': [{ notDestroyed: { b: { type: 'forbidden' } } }, { destroyed: ['c'] }],
+    })
+
+    const failure = await provider.destroyNodes(['a', 'b', 'c'])
+
+    expect(sent.map((r) => r.methodCalls[0]![1]['destroy'])).toEqual([['a', 'b'], ['c']])
+    expect(failure?.type).toBe('forbidden')
   })
 
   it('says nothing when the server took them', async () => {
