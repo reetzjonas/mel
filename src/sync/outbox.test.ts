@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { emptyContact, type Contact } from '../domain/contact'
 import { db } from '../storage/db'
 import { sealPlain } from '../storage/envelope'
 import { noteRow } from './notes'
-import { cancel, discardAction, enqueue, flush, retryAction } from './outbox'
+import { amendCreate, cancel, discardAction, enqueue, flush, retryAction } from './outbox'
 import { idsToRefetch } from './pending'
 
 // jsdom has no Web Locks; the outbox takes one around every flush.
@@ -25,6 +26,9 @@ const recordAndSucceed: SetEmails = (updates) => {
 }
 let setEmailsImpl: SetEmails = recordAndSucceed
 
+/** What happens here while the server is creating a contact. */
+let duringCreate: () => Promise<void> = () => Promise.resolve()
+
 /** What the file provider was asked to remove, in the order it was asked. */
 const destroyedNodes: string[][] = []
 const writtenFiles: string[] = []
@@ -38,6 +42,21 @@ vi.mock('./connections', () => ({
       mail: {
         setEmails: (updates: Record<string, unknown>, destroy: string[]) =>
           setEmailsImpl(updates, destroy),
+      },
+      contacts: {
+        createContacts: async ([card]: Contact[]) => {
+          executed.push(`create:${card!.fullName}`)
+          await duringCreate()
+          return [{ id: 'real', failure: null }]
+        },
+        updateContact: (card: Contact) => {
+          executed.push(`update:${card.id}:${card.fullName}`)
+          return Promise.resolve(null)
+        },
+        destroyContacts: (ids: string[]) => {
+          executed.push(`destroy:${ids.join(',')}`)
+          return Promise.resolve(null)
+        },
       },
       files: {
         listChildren: async () => {
@@ -470,6 +489,74 @@ describe('deleting a note', () => {
 
     expect(destroyedNodes).toEqual([['d1']])
     await running
+  })
+})
+
+describe('changing something new before the server has it', () => {
+  const TEMP = 'local-1'
+  const named = (fullName: string) => ({ ...emptyContact('ab'), id: TEMP, fullName })
+  const create = () =>
+    enqueue(ACC, { kind: 'contact.create', contact: named('First'), tempId: TEMP })
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    executed.length = 0
+    duringCreate = () => Promise.resolve()
+    await db.outbox.clear()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('creates it the way it was last edited', async () => {
+    await create()
+    await amendCreate(ACC, TEMP, { contact: named('Second') })
+
+    await flush(ACC)
+
+    expect(executed).toEqual(['create:Second'])
+  })
+
+  it('never creates what was deleted again', async () => {
+    await create()
+    await amendCreate(ACC, TEMP, null)
+
+    await flush(ACC)
+
+    expect(executed).toEqual([])
+    expect(await db.outbox.count()).toBe(0)
+  })
+
+  it('sends an edit made meanwhile after it, under the real id', async () => {
+    await create()
+    duringCreate = () => amendCreate(ACC, TEMP, { contact: named('Second') })
+
+    await flush(ACC)
+
+    expect(executed).toEqual(['create:First', 'update:real:Second'])
+  })
+
+  it('takes it off the server again when it was deleted meanwhile', async () => {
+    await create()
+    duringCreate = () => amendCreate(ACC, TEMP, null)
+
+    await flush(ACC)
+
+    expect(executed).toEqual(['create:First', 'destroy:real'])
+  })
+
+  it('does not try again for something deleted during a try that failed', async () => {
+    await create()
+    duringCreate = async () => {
+      await amendCreate(ACC, TEMP, null)
+      throw new Error('gone for a moment')
+    }
+    await flush(ACC)
+    duringCreate = () => Promise.resolve()
+    await db.outbox.toCollection().modify({ notBefore: 0 })
+
+    await flush(ACC)
+
+    expect(executed).toEqual(['create:First'])
+    expect(await db.outbox.count()).toBe(0)
   })
 })
 

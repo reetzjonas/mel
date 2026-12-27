@@ -56,6 +56,12 @@ server's older version over it: deleted contacts came back, moved events jumped
   made offline along with it. The prune afterwards does the same job and
   respects the queue.
 
+- **Something new has no id the server knows**, so an edit or a delete before
+  it is sent cannot be an action of its own. `amendCreate` puts it into the
+  queued create instead: the edit replaces what will be sent, a delete removes
+  the action. If the create is on its way at that moment, the change is left on
+  it as `late` and passed on under the real id afterwards.
+
 Pushes do not show the problem while an action is merely slow, because a tick
 flushes the queue before it syncs. The e2e test answers the delete with a 503
 instead, which leaves the action waiting for its next try.

@@ -15,6 +15,9 @@ import { noteHandlers } from './outboxHandlers/notes'
 import { settingsHandlers } from './outboxHandlers/settings'
 import { letServerWin } from './pending'
 
+/** What happened to something new while its create was already on its way. */
+type LateChange = 'edited' | 'deleted'
+
 export type OutboxAction =
   | { kind: 'email.update'; updates: Record<string, Record<string, unknown>> }
   | { kind: 'email.destroy'; ids: string[] }
@@ -47,10 +50,10 @@ export type OutboxAction =
       localKeys: string[]
       sendAt?: string
     }
-  | { kind: 'contact.create'; contact: Contact; tempId: string }
+  | { kind: 'contact.create'; contact: Contact; tempId: string; late?: LateChange }
   | { kind: 'contact.update'; contact: Contact }
   | { kind: 'contact.destroy'; ids: string[] }
-  | { kind: 'event.create'; event: CalendarEvent; tempId: string }
+  | { kind: 'event.create'; event: CalendarEvent; tempId: string; late?: LateChange }
   | { kind: 'event.update'; event: CalendarEvent }
   | { kind: 'event.destroy'; ids: string[] }
   | {
@@ -121,6 +124,36 @@ export async function enqueue(
   })
   scheduleFlush(accountId, opts?.delayMs ?? 0)
   return seq
+}
+
+/**
+ * Have a queued create carry a later edit, or drop it for something deleted
+ * again (`null`).
+ *
+ * The server does not know a `local-` id, so neither can be an action of its
+ * own yet. A create already on its way has sent the old version; the change is
+ * left on it for the handler to pass on once it knows the real id.
+ */
+export function amendCreate(
+  accountId: string,
+  tempId: string,
+  change: { contact: Contact } | { event: CalendarEvent } | null,
+): Promise<void> {
+  return db.transaction('rw', db.outbox, async () => {
+    const rows = await db.outbox.where('accountId').equals(accountId).toArray()
+    for (const row of rows) {
+      if (row.kind !== 'contact.create' && row.kind !== 'event.create') continue
+      const action = openEnvelope(row.payload) as ActionByKind['contact.create' | 'event.create']
+      if (action.tempId !== tempId) continue
+      const inflight = row.status === 'inflight'
+      if (!change && !inflight) await db.outbox.delete(row.seq!)
+      else {
+        const late: LateChange | undefined = change ? 'edited' : 'deleted'
+        const amended = { ...action, ...change, ...(inflight ? { late } : {}) }
+        await db.outbox.update(row.seq!, { payload: sealPlain(amended) })
+      }
+    }
+  })
 }
 
 /**
@@ -221,8 +254,11 @@ async function drain(accountId: string): Promise<void> {
         .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))[0]
       if (!row) break
       await db.outbox.update(row.seq!, { status: 'inflight' })
+      // Read again once claimed: until then an edit may still have changed it.
+      const latest = async () =>
+        openEnvelope((await db.outbox.get(row.seq!))!.payload) as OutboxAction
       try {
-        await execute(accountId, openEnvelope(row.payload) as OutboxAction)
+        await execute(accountId, await latest(), latest)
         await db.outbox.delete(row.seq!)
       } catch (e) {
         const transient = e instanceof ProviderError ? e.transient : !isPermanent(e)
@@ -351,11 +387,19 @@ function need<T>(provider: T | null, what: string): T {
 }
 
 type ActionByKind = { [A in OutboxAction as A['kind']]: A }
-const helpers = { need, failureError, localError, throwIfAllPermanent }
-type HandlerContext = { accountId: string; conn: ProviderConnection } & typeof helpers
+const helpers = { need, failureError, localError, throwIfAllPermanent, enqueue }
+type HandlerContext<A> = {
+  accountId: string
+  conn: ProviderConnection
+  /** The action as it stands in the queue now; see amendCreate. */
+  latest: () => Promise<A>
+} & typeof helpers
 
 export type Handlers = {
-  [K in keyof ActionByKind]: (ctx: HandlerContext, action: ActionByKind[K]) => Promise<void>
+  [K in keyof ActionByKind]: (
+    ctx: HandlerContext<ActionByKind[K]>,
+    action: ActionByKind[K],
+  ) => Promise<void>
 }
 
 const handlers: Handlers = {
@@ -369,10 +413,12 @@ const handlers: Handlers = {
 async function execute<K extends keyof ActionByKind>(
   accountId: string,
   action: ActionByKind[K] & { kind: K },
+  latest: () => Promise<OutboxAction> = () => Promise.resolve(action),
 ): Promise<void> {
   const conn = await connectionFor(accountId)
   const kind: K = action.kind
-  await handlers[kind]({ accountId, conn, ...helpers }, action)
+  const ctx = { accountId, conn, latest: latest as () => Promise<ActionByKind[K]>, ...helpers }
+  await handlers[kind](ctx, action)
 }
 
 function throwIfAllPermanent(failed: Record<string, { type: string; permanent: boolean }>) {

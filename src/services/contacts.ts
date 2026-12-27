@@ -11,7 +11,7 @@ import { mergeContacts } from '../domain/contactDuplicates'
 import type { ImportedCard } from '../domain/vcard'
 import { db, type ContactRow } from '../storage/db'
 import { openEnvelope, sealPlain } from '../storage/envelope'
-import { enqueue } from '../sync/outbox'
+import { amendCreate, enqueue } from '../sync/outbox'
 
 function toRow(accountId: string, c: Contact): ContactRow {
   return {
@@ -61,7 +61,8 @@ export async function createContact(
 
 export async function updateContact(accountId: string, contact: Contact): Promise<void> {
   await db.contacts.put(toRow(accountId, contact))
-  await queueUpdate(accountId, contact)
+  if (contact.id.startsWith('local-')) await amendCreate(accountId, contact.id, { contact })
+  else await enqueue(accountId, { kind: 'contact.update', contact })
 }
 
 export async function deleteContact(accountId: string, contactId: string): Promise<void> {
@@ -73,6 +74,7 @@ export async function deleteContacts(accountId: string, contactIds: string[]): P
   await db.contacts.bulkDelete(contactIds.map((id) => [accountId, id]))
   const synced = contactIds.filter((id) => !id.startsWith('local-'))
   if (synced.length) await enqueue(accountId, { kind: 'contact.destroy', ids: synced })
+  for (const id of contactIds) if (id.startsWith('local-')) await amendCreate(accountId, id, null)
 }
 
 /** What an import did: how many cards arrived, and which the server refused. */
@@ -122,12 +124,6 @@ export async function importContacts(
   }
   void syncAccount(accountId)
   return outcome
-}
-
-/** Queue a card's update unless its creation is still queued (it carries no edits yet). */
-async function queueUpdate(accountId: string, contact: Contact, delayMs = 0): Promise<number[]> {
-  if (contact.id.startsWith('local-')) return []
-  return [await enqueue(accountId, { kind: 'contact.update', contact }, { delayMs })]
 }
 
 export async function createGroup(

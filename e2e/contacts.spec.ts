@@ -64,6 +64,19 @@ async function expectGoneFromServer(names: string[]) {
     .toEqual([])
 }
 
+/** Have the server too busy to write contacts, until the function returned is called. */
+async function refuseWrites(page: Page) {
+  let busy = true
+  await page.route('http://localhost:8080/jmap/', (route) =>
+    busy && route.request().postData()?.includes('ContactCard/set')
+      ? route.fulfill({ status: 503, body: '{}' })
+      : route.continue(),
+  )
+  return () => {
+    busy = false
+  }
+}
+
 async function deleteOpenContact(page: Page) {
   const name = (await page.getByRole('heading', { level: 1 }).textContent()) ?? ''
   await page.getByRole('button', { name: 'Delete contact' }).click()
@@ -759,13 +772,8 @@ test('a deleted contact stays gone when a sync arrives before the delete does', 
   await page.getByPlaceholder('Search contacts').fill(String(tag))
   await page.getByRole('link', { name: doomed }).click()
 
-  // The server is too busy for the delete, which then waits for its next try.
-  let busy = true
-  await page.route('http://localhost:8080/jmap/', (route) =>
-    busy && route.request().postData()?.includes('ContactCard/set')
-      ? route.fulfill({ status: 503, body: '{}' })
-      : route.continue(),
-  )
+  // The delete is turned away and waits for its next try.
+  const accept = await refuseWrites(page)
   const refused = page.waitForResponse((r) => r.status() === 503)
   await page.getByRole('button', { name: 'Delete contact' }).click()
   await page
@@ -790,9 +798,48 @@ test('a deleted contact stays gone when a sync arrives before the delete does', 
   await expect(page.getByRole('link', { name: renamed })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('link', { name: doomed })).toHaveCount(0)
 
-  busy = false
+  accept()
   await expectGoneFromServer([doomed, `${doomed} again`])
   await expect(page.getByRole('link', { name: doomed })).toHaveCount(0)
 
   await onServer([['ContactCard/set', { destroy: [created.b.id] }]])
+})
+
+test('a contact edited or deleted before the server has it arrives that way', async ({ page }) => {
+  test.setTimeout(60_000)
+  const tag = Date.now() % 100000
+  const heading = (surname: string) => page.getByRole('heading', { name: `Erika ${surname}${tag}` })
+  const create = async (surname: string) => {
+    await page.getByRole('button', { name: 'New contact' }).click()
+    await page.getByLabel('First name').fill('Erika')
+    await page.getByLabel('Last name').fill(`${surname}${tag}`)
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(heading(surname)).toBeVisible()
+  }
+
+  await login(page)
+  await page.getByRole('link', { name: 'Contacts' }).first().click()
+  const accept = await refuseWrites(page)
+
+  await create('Unwanted')
+  await page.getByRole('button', { name: 'Delete contact' }).click()
+  await page
+    .getByRole('dialog', { name: 'Delete contact' })
+    .getByRole('button', { name: 'Delete contact' })
+    .click()
+  await expect(heading('Unwanted')).toHaveCount(0)
+
+  await create('Draft')
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByLabel('Last name').fill(`Final${tag}`)
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(heading('Final')).toBeVisible()
+
+  accept()
+  const mine = async () => (await contactsOnServer()).filter((n) => n.includes(String(tag)))
+  await expect.poll(mine, { timeout: 25_000 }).toEqual([`Erika Final${tag}`])
+
+  await page.goto('/contacts')
+  await page.getByRole('link', { name: `Erika Final${tag}` }).click()
+  await deleteOpenContact(page)
 })

@@ -2,7 +2,7 @@ import type { CalendarEvent, ParticipationStatus } from '../domain/calendar'
 import { db, type EventRow } from '../storage/db'
 import { sealPlain } from '../storage/envelope'
 import { connectionFor } from '../sync/connections'
-import { enqueue } from '../sync/outbox'
+import { amendCreate, enqueue } from '../sync/outbox'
 
 function toRow(accountId: string, e: CalendarEvent): EventRow {
   return {
@@ -43,14 +43,14 @@ export async function createEvent(
 
 export async function updateEvent(accountId: string, event: CalendarEvent): Promise<void> {
   await db.events.put(toRow(accountId, event))
-  if (event.id.startsWith('local-')) return
-  await enqueue(accountId, { kind: 'event.update', event })
+  if (event.id.startsWith('local-')) await amendCreate(accountId, event.id, { event })
+  else await enqueue(accountId, { kind: 'event.update', event })
 }
 
 export async function deleteEvent(accountId: string, eventId: string): Promise<void> {
   await db.events.delete([accountId, eventId])
-  if (eventId.startsWith('local-')) return
-  await enqueue(accountId, { kind: 'event.destroy', ids: [eventId] })
+  if (eventId.startsWith('local-')) await amendCreate(accountId, eventId, null)
+  else await enqueue(accountId, { kind: 'event.destroy', ids: [eventId] })
 }
 
 /**
