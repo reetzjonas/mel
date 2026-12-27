@@ -14,6 +14,7 @@ import type {
   ParticipationStatus,
 } from '../domain/calendar'
 import type { FileNode } from '../domain/file'
+import type { PrincipalLookup, ShareLevel, ShareList, ShareTarget } from '../domain/sharing'
 import type { SieveScript } from '../domain/sieve'
 import type { StorageQuota } from '../domain/quota'
 
@@ -357,6 +358,24 @@ export interface SieveProvider {
   destroyScript(id: string): Promise<SetFailure | null>
 }
 
+/**
+ * Who else may see a calendar, address book or file (RFC 9670 `shareWith`).
+ *
+ * Server-first like files: a share means nothing until the server has it, and
+ * only the server can say whether the person exists.
+ */
+export interface SharingProvider {
+  findPrincipal(email: string): Promise<PrincipalLookup>
+  /** null when the target is gone. */
+  shares(target: ShareTarget): Promise<ShareList | null>
+  /** `null` takes the person's access away; the others' stay as they are. */
+  setShare(
+    target: ShareTarget,
+    principalId: string,
+    level: ShareLevel | null,
+  ): Promise<SetFailure | null>
+}
+
 export interface QuotaProvider {
   /** null when the server tracks no limit for this account. */
   storage(): Promise<StorageQuota | null>
@@ -424,6 +443,7 @@ export interface ProviderConnection {
   calendars: CalendarProvider | null
   files: FilesProvider | null
   sieve: SieveProvider | null
+  sharing: SharingProvider | null
   quota: QuotaProvider | null
   serverEncryption: ServerEncryptionProvider | null
   push: PushInfo | null

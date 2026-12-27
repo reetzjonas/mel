@@ -13,6 +13,7 @@ export const Cap = {
   blob: 'urn:ietf:params:jmap:blob',
   quota: 'urn:ietf:params:jmap:quota',
   filenode: 'urn:ietf:params:jmap:filenode',
+  principals: 'urn:ietf:params:jmap:principals',
   websocket: 'urn:ietf:params:jmap:websocket',
   webpushVapid: 'urn:ietf:params:jmap:webpush-vapid',
   /** Stalwart's own management objects (`x:*`), offered per account. */

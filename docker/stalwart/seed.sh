@@ -192,6 +192,23 @@ if [ "${CONCURRENCY:-0}" -lt 64 ]; then
   wait_http
 fi
 
+# Sharing needs to find the person to share with, and Stalwart refuses every
+# Principal/query ("The administrator has disabled directory queries") until
+# x:Sharing.allowDirectoryQueries is on. With it off, alice cannot even read
+# the name of someone she already shares with. Takes a restart, like the
+# concurrency limit, so only when a query is still refused.
+ALICE_ACC=$(curl -fsS -u "alice@localhost:$ALICE_PASS" "$JMAP"session |
+  node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{
+    console.log(JSON.parse(d).primaryAccounts['urn:ietf:params:jmap:mail'])})")
+if curl -fsS -u "alice@localhost:$ALICE_PASS" "$JMAP" -H 'Content-Type: application/json' \
+  -d "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:ietf:params:jmap:principals\"],\"methodCalls\":[[\"Principal/query\",{\"accountId\":\"$ALICE_ACC\"},\"q\"]]}" |
+  grep -q '"forbidden"'; then
+  echo "Allowing directory lookups for sharing (dev)..."
+  jmap "$ADMIN_AUTH" '[["x:Sharing/set",{"update":{"singleton":{"allowDirectoryQueries":true}}},"c0"]]' > /dev/null
+  docker compose restart stalwart > /dev/null
+  wait_http
+fi
+
 # Stalwart only answers Quota/get with an object when the account's disk quota
 # is non-zero; an account created without one counts as unlimited and the
 # storage meter has nothing to show. Set every run, not only on creation, so

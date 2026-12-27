@@ -22,6 +22,7 @@ import { DuplicatesDialog } from '../../features/contacts/DuplicatesDialog'
 import { ImportDialog } from '../../features/contacts/ImportDialog'
 import { useAddressBooks, useContacts } from '../../features/contacts/hooks'
 import { CapabilityNotice } from '../../features/settings/ServerCapabilities'
+import { ShareDialog } from '../../features/sharing/ShareDialog'
 import { t, tf } from '../../lib/i18n'
 import { PANEL_WIDTH_VAR, usePanelWidth, type PanelLimits } from '../../lib/panelWidths'
 import { saveBlob } from '../../lib/saveBlob'
@@ -70,6 +71,7 @@ function ContactsLayout() {
   const [chosenView, setView] = useState<ContactsView>({ type: 'all' })
   const [showSidebar, setShowSidebar] = useState(false)
   const [bookDialog, setBookDialog] = useState<AddressBook | 'new' | null>(null)
+  const [sharingBook, setSharingBook] = useState<AddressBook | null>(null)
   const [groupDialog, setGroupDialog] = useState<Contact | 'new' | null>(null)
   const [pickingGroup, setPickingGroup] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -172,6 +174,7 @@ function ContactsLayout() {
         setShowSidebar(false)
       }}
       onEditBook={setBookDialog}
+      {...(account.capabilities.sharing ? { onShareBook: setSharingBook } : {})}
       onEditGroup={setGroupDialog}
     />
   )
@@ -342,6 +345,14 @@ function ContactsLayout() {
           accountId={account.id}
           book={bookDialog === 'new' ? null : bookDialog}
           onClose={() => setBookDialog(null)}
+        />
+      )}
+      {sharingBook && (
+        <ShareDialog
+          accountId={account.id}
+          target={{ kind: 'addressBook', id: sharingBook.id }}
+          name={sharingBook.name}
+          onClose={() => setSharingBook(null)}
         />
       )}
       {groupDialog && defaultBookId && (
