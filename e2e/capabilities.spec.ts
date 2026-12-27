@@ -25,9 +25,15 @@ const SESSION = /\/(\.well-known\/jmap|jmap\/session)$/
  * every fresh connection now writes back what the session reports, so a
  * doctored row is corrected by the very reload that was meant to read it. The
  * only way to a server without the capability is to be that server.
+ *
+ * Returns the switch back. `page.unroute()` is not one: it drops whatever
+ * request is in flight at that moment, and a module of a screen still loading
+ * then never arrives, which leaves the router waiting for good.
  */
 async function serverWithout(page: Page, urns: string[]) {
+  let lacking = true
   await page.route(SESSION, async (route) => {
+    if (!lacking) return route.continue()
     const res = await route.fetch()
     const session = (await res.json()) as {
       accounts: Record<string, { accountCapabilities: Record<string, unknown> }>
@@ -44,6 +50,9 @@ async function serverWithout(page: Page, urns: string[]) {
       body: JSON.stringify(session),
     })
   })
+  return () => {
+    lacking = false
+  }
 }
 
 const composeButton = (page: Page) => page.getByRole('button', { name: 'New message' })
@@ -62,7 +71,7 @@ test('a server that cannot send offers no way to write, until the refresh says o
   await login(page)
   await expect(composeButton(page)).toBeVisible()
 
-  await serverWithout(page, ['urn:ietf:params:jmap:submission'])
+  const restore = await serverWithout(page, ['urn:ietf:params:jmap:submission'])
   await page.reload()
   await expect(page.getByRole('link', { name: /^Inbox( \d+)?$/ })).toBeVisible({ timeout: 15_000 })
 
@@ -73,11 +82,13 @@ test('a server that cannot send offers no way to write, until the refresh says o
     .getByRole('button', { name: /Willkommen bei mel/ })
     .first()
     .click()
+  // Open first: a pane still loading has no Reply button on any server.
+  await expect(page.getByRole('heading', { name: 'Willkommen bei mel' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Reply', exact: true })).toHaveCount(0)
 
   // The server takes mail for delivery again — and the point of persisting
   // what open() reports is that this needs no sign-out.
-  await page.unroute(SESSION)
+  restore()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('tab', { name: 'Account' }).click()
   await page.getByRole('button', { name: 'Check again' }).click()

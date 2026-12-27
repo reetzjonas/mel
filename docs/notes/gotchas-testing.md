@@ -21,6 +21,13 @@ are e2e-authoring gotchas too, just filed with the feature they test.
   cannot be tested at all, which is a fair signal that it is also hard to aim
   at (see `drag-and-drop.md`).
 
+- **`page.unroute()` loses requests that are in flight.** They are neither
+  answered nor failed, so a module of a lazily loaded screen never arrives and
+  the router waits for good: the URL is new, the screen is the old one. It made
+  `capabilities.spec.ts` fail about one run in seven, 6 of 45 with `unroute` and
+  0 of 45 without. Leave the route in place and let its handler pass requests
+  through once a flag says so.
+
 ## The e2e suite runs against the _built_ image (2026-09-12)
 
 Not the dev server — `playwright.config.ts` takes `MEL_E2E_BASE_URL`, and CI
