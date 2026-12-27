@@ -105,6 +105,7 @@ export function useFileDialogs({
       {dialog?.kind === 'move' && (
         <MoveDialog
           title={t('files.move')}
+          all={allNodes ?? []}
           targets={moveTargets(allNodes ?? [], [...checked], folderId)}
           atTopLevel={folderId === null}
           anchor={dialog.anchor}
@@ -118,6 +119,7 @@ export function useFileDialogs({
       {dialog?.kind === 'copy' && (
         <MoveDialog
           title={t('files.copy')}
+          all={allNodes ?? []}
           targets={copyTargets(allNodes ?? [], [...checked])}
           atTopLevel={false}
           anchor={dialog.anchor}

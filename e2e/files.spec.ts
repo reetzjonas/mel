@@ -167,6 +167,18 @@ test('duplicate a folder with its contents, and copy it into another one', async
   await page.getByRole('dialog', { name: 'Copy to…' }).getByRole('button', { name: target }).click()
   await expect(page.getByText('Copied', { exact: true })).toBeVisible({ timeout: 15_000 })
   await expect(row(page, source)).toBeVisible()
+
+  // Two folders of the same name by now, told apart by where they are.
+  await page.getByRole('checkbox', { name: `Select ${source} (2)`, exact: true }).click()
+  await page.getByRole('button', { name: 'Move to…' }).click()
+  const targets = page.getByRole('dialog', { name: 'Move to…' })
+  await expect(targets.getByRole('button', { name: source, exact: true })).toBeVisible()
+  await expect(
+    targets.getByRole('button', { name: `${source} ${target}`, exact: true }),
+  ).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Clear selection' }).click()
+
   await row(page, target).click()
   await expect(row(page, target)).toHaveCount(0)
   await row(page, source).click()
