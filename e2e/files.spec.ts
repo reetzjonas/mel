@@ -20,6 +20,72 @@ async function confirmDelete(page: Page) {
     .click()
 }
 
+/** Put a folder of `count` files on the server directly; uploading them one by one takes minutes. */
+async function seedFolder(name: string, count: number) {
+  const auth = `Basic ${Buffer.from('alice@localhost:korrekt-pferd-batterie-alice').toString('base64')}`
+  const FILENODE = 'urn:ietf:params:jmap:filenode'
+  const session = (await (
+    await fetch('http://localhost:8080/jmap/session', { headers: { Authorization: auth } })
+  ).json()) as { primaryAccounts: Record<string, string>; uploadUrl: string }
+  const accountId = session.primaryAccounts[FILENODE]!
+  const { blobId } = (await (
+    await fetch(session.uploadUrl.replace('{accountId}', accountId), {
+      method: 'POST',
+      headers: { Authorization: auth, 'Content-Type': 'text/plain' },
+      body: 'x',
+    })
+  ).json()) as { blobId: string }
+  const create = async (nodes: Record<string, unknown>) => {
+    const res = await fetch('http://localhost:8080/jmap/', {
+      method: 'POST',
+      headers: { Authorization: auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        using: ['urn:ietf:params:jmap:core', FILENODE],
+        methodCalls: [['FileNode/set', { accountId, create: nodes }, 'c0']],
+      }),
+    })
+    const { created } = ((await res.json()) as { methodResponses: [[string, SetResult]] })
+      .methodResponses[0][1]
+    expect(Object.keys(created ?? {})).toHaveLength(Object.keys(nodes).length)
+    return created!
+  }
+  const { dir } = await create({ dir: { '@type': 'Directory', name, parentId: null } })
+  for (let from = 0; from < count; from += 400) {
+    const numbers = Array.from({ length: Math.min(400, count - from) }, (_, i) => from + i)
+    await create(
+      Object.fromEntries(
+        numbers.map((n) => [
+          `f${n}`,
+          { '@type': 'File', name: `${n}.txt`, parentId: dir!.id, blobId, mediaType: 'text/plain' },
+        ]),
+      ),
+    )
+  }
+}
+
+type SetResult = { created?: Record<string, { id: string }> }
+
+test('a folder larger than the server lists at once is shown whole and can be deleted', async ({
+  page,
+}) => {
+  // One past Stalwart's maxObjectsInGet and maxObjectsInSet, both 500.
+  const count = 501
+  const folder = `many-${Date.now() % 100000}`
+  await seedFolder(folder, count)
+
+  await login(page)
+  await page.getByRole('link', { name: 'Files' }).first().click()
+  await page.getByRole('button', { name: folder, exact: true }).click({ timeout: 15_000 })
+  await expect(page.getByRole('checkbox', { name: /^Select \d+\.txt$/ })).toHaveCount(count)
+
+  await page.getByRole('link', { name: 'Files' }).first().click()
+  await page.getByRole('button', { name: `Delete ${folder}`, exact: true }).click()
+  await confirmDelete(page)
+  await expect(page.getByRole('button', { name: folder, exact: true })).toHaveCount(0, {
+    timeout: 15_000,
+  })
+})
+
 test('select several items, move them into a folder, then delete them together', async ({
   page,
 }) => {
