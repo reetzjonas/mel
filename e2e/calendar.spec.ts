@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
 // Desktop-only (state-mutating, see playwright.config.ts).
@@ -1056,6 +1056,33 @@ test('drag a whole series onto another weekday', async ({ page }) => {
   })
 })
 
+/** The days of the month grid an event is drawn over, as ISO dates. */
+async function daysOf(item: Locator): Promise<string[]> {
+  return item.evaluate((el) => {
+    const { left, right } = el.getBoundingClientRect()
+    const days = el
+      .closest('[data-testid="month-week"]')!
+      .querySelectorAll('[data-testid^="month-day-"]')
+    return [...days]
+      .filter((day) => {
+        const box = day.getBoundingClientRect()
+        const middle = box.left + box.width / 2
+        return left <= middle && middle <= right
+      })
+      .map((day) => day.getAttribute('data-testid')!.slice('month-day-'.length))
+  })
+}
+
+/** Drop an event on a day of the month grid, on the free space under its events. */
+async function dropOnDay(page: Page, item: Locator, iso: string, sourceX?: number) {
+  const target = page.getByTestId(`month-day-${iso}`)
+  const { width, height } = (await target.boundingBox())!
+  await item.dragTo(target, {
+    ...(sourceX === undefined ? {} : { sourcePosition: { x: sourceX, y: 8 } }),
+    targetPosition: { x: width / 2, y: height - 4 },
+  })
+}
+
 test('drag an event to another day in the month grid, then undo', async ({ page }) => {
   test.setTimeout(120_000)
   const title = `Month-${Date.now() % 100000}`
@@ -1063,45 +1090,91 @@ test('drag an event to another day in the month grid, then undo', async ({ page 
   await login(page)
   await page.getByRole('link', { name: 'Calendar' }).first().click()
 
-  // Pick two cells with room for a chip: the month grid shows at most three
-  // events per day, including birthdays and events left by preceding tests.
+  // Pick two days with room for an event: the month grid shows at most three
+  // per day, including birthdays and events left by preceding tests.
   const now = new Date()
-  const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
-  const startOffset = (firstOfMonth.getDay() + 6) % 7
-  const cells = page.locator('.grid-rows-6 > div')
-  const cellFor = (day: number) => cells.nth(startOffset + day - 1)
-  await expect(cells).toHaveCount(42)
+  const isoFor = (day: number) =>
+    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  await expect(page.getByTestId(/^month-day-/)).toHaveCount(42)
+  const shown = await Promise.all(
+    (await page.getByTestId('month-week').getByRole('button').all()).map(daysOf),
+  )
+  const countOn = (day: number) => shown.filter((days) => days.includes(isoFor(day))).length
   let day = 8
-  for (; day <= 20; day++) {
-    const sourceCount = await cellFor(day).getByRole('button').count()
-    const targetCount = await cellFor(day + 2)
-      .getByRole('button')
-      .count()
-    if (sourceCount < 3 && targetCount < 3) break
-  }
+  while (day <= 20 && (countOn(day) >= 3 || countOn(day + 2) >= 3)) day++
   expect(day, 'two month cells with room for a new event').toBeLessThanOrEqual(20)
-  const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  const iso = isoFor(day)
   await page.getByRole('button', { name: 'New event' }).click()
   await page.getByPlaceholder('Title').fill(title)
   await page.getByLabel('Date', { exact: true }).fill(iso)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
 
-  const event = { name: new RegExp(title) }
-  const source = cellFor(day)
-  const target = cellFor(day + 2)
-  const chip = source.getByRole('button', event)
+  const chip = page.getByTestId('month-week').getByRole('button', { name: new RegExp(title) })
   await expect(chip).toBeVisible({ timeout: 15_000 })
-  await chip.dragTo(target)
-  await target.getByRole('button', event).click()
-  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(nextDay(nextDay(iso)))
+  await dropOnDay(page, chip, isoFor(day + 2))
+  await expect.poll(() => daysOf(chip)).toEqual([isoFor(day + 2)])
+  await chip.click()
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(isoFor(day + 2))
   await page.getByRole('button', { name: 'Cancel' }).click()
 
   // Undo puts it back.
   await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => daysOf(chip)).toEqual([iso])
   await chip.click()
   await expect(page.getByLabel('Date', { exact: true })).toHaveValue(iso)
 
   await page.getByRole('button', { name: 'Delete event' }).click()
+})
+
+test('an event over several days is shown on each of them, and moves as a whole', async ({
+  page,
+}) => {
+  test.setTimeout(60_000)
+  const title = `Trip-${Date.now() % 100000}`
+  // The first Monday of next month, so the whole trip stays in one week row.
+  const monday = new Date()
+  monday.setMonth(monday.getMonth() + 1, 1)
+  monday.setDate(1 + ((8 - monday.getDay()) % 7))
+  const isoFor = (days: number) => {
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + days)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+
+  await login(page)
+  await page.getByRole('link', { name: 'Calendar' }).first().click()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'New event' }).click()
+  await page.getByPlaceholder('Title').fill(title)
+  await page.getByLabel('All day').check()
+  await page.getByLabel('Date', { exact: true }).fill(isoFor(0))
+  // The dialog's end of an all-day event is the day after its last.
+  await page.getByLabel('End date').fill(isoFor(3))
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+
+  const bar = page.getByTestId('month-week').getByRole('button', { name: title })
+  await expect(bar).toBeVisible({ timeout: 15_000 })
+  expect(await daysOf(bar)).toEqual([isoFor(0), isoFor(1), isoFor(2)])
+
+  // Picked up by its last day and let go two days on: all of it moves by two.
+  const { width } = (await bar.boundingBox())!
+  await dropOnDay(page, bar, isoFor(4), width - 10)
+  await expect.poll(() => daysOf(bar)).toEqual([isoFor(2), isoFor(3), isoFor(4)])
+  await expect
+    .poll(async () => {
+      const event = await serverEvent(title)
+      return [event?.['start'], event?.['duration']]
+    })
+    .toEqual([`${isoFor(2)}T00:00:00`, 'P3D'])
+
+  // The phone's agenda lists it under each of its days.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByTestId('calendar-grid').getByRole('button', { name: title })).toHaveCount(
+    3,
+  )
+
+  await page.getByRole('button', { name: title }).first().click()
+  await page.getByRole('button', { name: 'Delete event' }).click()
+  await expect.poll(() => serverEvent(title)).toBeUndefined()
 })
 
 test('the sidebar search narrows the upcoming list, and clicking a hit jumps the grid to it', async ({

@@ -45,21 +45,30 @@ function fakeUtcToInstant(fake: Date, timeZone: string): Date {
   return new Date(pdt.toZonedDateTime(timeZone).epochMilliseconds)
 }
 
+/** A thousand years: longer than any event, short of where dates run out. */
+const MAX_DURATION_DAYS = 365_000
+
 /**
  * A JSCalendar duration (RFC 8984 S1.4.6) — which may be in weeks, "P1W3D".
  *
  * Weeks come back as days. Temporal refuses `total()` on a duration with
  * weeks unless given a `relativeTo` ("Missing relativeTo"), and a week is
  * always seven days here, so adding either to a date gives the same answer.
+ *
+ * Whatever is no such duration counts as none, and so does one that no
+ * calendar date can be reached by: one bad event must not take the whole
+ * calendar down. JSCalendar has no months or years, which Temporal would read.
  */
 export function parseDuration(iso: string): Temporal.Duration {
-  let d: Temporal.Duration
+  const none = new Temporal.Duration()
   try {
-    d = Temporal.Duration.from(iso || 'PT0S')
+    const d = Temporal.Duration.from(iso || 'PT0S')
+    if (d.years || d.months) return none
+    const inDays = d.with({ weeks: 0, days: d.days + d.weeks * 7 })
+    return Math.abs(inDays.total({ unit: 'days' })) > MAX_DURATION_DAYS ? none : inDays
   } catch {
-    return Temporal.Duration.from('PT0S')
+    return none
   }
-  return d.weeks ? d.with({ weeks: 0, days: d.days + d.weeks * 7 }) : d
 }
 
 function durationMs(iso: string): number {
@@ -185,7 +194,10 @@ export function expandAll(
  * an hour every time someone travels.
  *
  * The duration is rewritten too, since that is the only place an event's
- * length lives — there is no end field to move.
+ * length lives — there is no end field to move. Unless the event still ends
+ * where its own duration says: a move that keeps the length keeps "P3D" as
+ * it was, rather than turning it into hours that come out an hour wrong once
+ * the event is moved across a DST change.
  */
 export function rescheduleEvent(
   event: CalendarEvent,
@@ -193,11 +205,14 @@ export function rescheduleEvent(
   end: Date,
   viewerZone: string,
 ): CalendarEvent {
-  const zone = event.timeZone ?? viewerZone
+  const zone = event.showWithoutTime ? viewerZone : (event.timeZone ?? viewerZone)
   const local = Temporal.Instant.fromEpochMilliseconds(start.getTime())
     .toZonedDateTimeISO(zone)
     .toPlainDateTime()
     .toString({ smallestUnit: 'second' })
+  if (endOf(start, parseDuration(event.duration), zone, false).getTime() === end.getTime()) {
+    return { ...event, start: local }
+  }
   const minutes = Math.max(1, Math.round((end.getTime() - start.getTime()) / 60_000))
   return {
     ...event,

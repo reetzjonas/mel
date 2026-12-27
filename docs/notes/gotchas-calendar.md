@@ -9,6 +9,18 @@
   yearly rule recurs only in leap years, which is the honest answer for a
   29 February birthday.
 
+- **A day in a duration is not 24 hours** (RFC 8984 §1.4.6): days and weeks are
+  added on the local date, hours in absolute time, so `P1D` and `PT24H` end at
+  different times across a clock change. `lib/recurrence.ts` is where an end is
+  worked out; do not add `durationMs` to a start. Temporal also throws on
+  `total()` for weeks, months and years, which once took the whole calendar
+  down over a single event — read a duration through `parseDuration`, never
+  `Temporal.Duration.from`.
+
+- **An occurrence is on every day it overlaps**, not on the day it starts.
+  `features/calendar/multiDay.ts` splits occurrences into days and lays out
+  bars; the views take occurrences and never file them by `start` themselves.
+
 - Stalwart calendar: `recurrenceRule` is **singular** (not `recurrenceRules`);
   ContactCards are **flat** JSContact objects (no `card` wrapper).
 
