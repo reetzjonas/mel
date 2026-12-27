@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FileNode } from '../domain/file'
-import { isHidden, isInFolder, moveTargets, withDescendants } from './fileTree'
+import { copyTargets, isHidden, isInFolder, moveTargets, withDescendants } from './fileTree'
 
 const dir = (id: string, parentId: string | null = null): FileNode => ({
   id,
@@ -94,9 +94,29 @@ describe('moveTargets', () => {
     expect(moveTargets(all, ['some-file'], 'here').map((n) => n.id)).toEqual(['there'])
   })
 
+  it('offers the Trash, but nothing that is already in it', () => {
+    const all = [{ ...dir('bin'), role: 'trash' as const }, dir('old', 'bin'), dir('a')]
+
+    expect(moveTargets(all, [], null).map((n) => n.id)).toEqual(['bin', 'a'])
+  })
+
   it('never offers a file as a destination', () => {
     const all = [dir('folder'), file('doc.txt', null)]
 
     expect(moveTargets(all, [], null).map((n) => n.id)).toEqual(['folder'])
+  })
+})
+
+describe('copyTargets', () => {
+  it('offers the folder the nodes are in, but not themselves or the Trash', () => {
+    const all = [
+      dir('here'),
+      dir('copied', 'here'),
+      dir('inside', 'copied'),
+      { ...dir('bin'), role: 'trash' as const },
+      dir('old', 'bin'),
+    ]
+
+    expect(copyTargets(all, ['copied']).map((n) => n.id)).toEqual(['here'])
   })
 })

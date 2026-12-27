@@ -118,6 +118,25 @@ state because `dataTransfer` cannot be read during a touch drag, and what is
 being dragged lives in a `useRef`, since a touch drag can fire `dragenter`
 before any React render commits.
 
+## Copying
+
+**Duplicate** and **Copy to…** sit in the selection toolbar. Duplicating is
+copying into the folder the node is already in; the server numbers the name.
+
+Stalwart 1.2.4 refuses `FileNode/copy` within one account ("accountId must
+differ from fromAccountId"), although draft -20 allows it. `copyNodes` rebuilds
+the tree with `FileNode/set` instead, pointing the new nodes at the `blobId`
+already stored, so no content travels. The modification date and the executable
+bit are kept, a role is not: an account has at most one folder of each.
+
+A tree over `maxObjectsInSet` takes several calls, so a refusal halfway, over
+quota say, leaves a partial copy behind and the error on screen.
+
+A copied note folder carries the original's id in its `note.md`. `readNotes`
+sorts that out rather than the copy, because a duplicate can also arrive by a
+later move or from another client: the older folder keeps the id, the other is
+shown under its folder id and gets that written on its next save.
+
 ## Preview, and the full view
 
 `FilePreview` renders images, text and PDFs from a blob URL it makes and

@@ -1,5 +1,6 @@
 import type { FileNode } from '../domain/file'
 import { archiveEntries, writeArchive } from '../lib/archive'
+import { withDescendants } from '../lib/fileTree'
 import type { FilesProvider, SetFailure } from '../providers/types'
 import { connectionFor } from '../sync/connections'
 import { syncFileTree } from '../sync/engine'
@@ -110,6 +111,25 @@ export async function uploadFiles(
   }
   await syncFileTree(accountId)
   return failed
+}
+
+/**
+ * Copy nodes, folders with everything in them, into a folder.
+ *
+ * The tree comes from the server for the same reason as in packArchive: a
+ * stale mirror would leave something out of the copy without saying so.
+ */
+export function copyNodes(
+  accountId: string,
+  ids: string[],
+  parentId: string | null,
+): Promise<string | null> {
+  return write(accountId, async (files) => {
+    const all = (await files.syncNodes()).created
+    const byId = new Map(all.map((n) => [n.id, n]))
+    const nodes = [...withDescendants(all, ids)].flatMap((id) => byId.get(id) ?? [])
+    return files.copyNodes(nodes, parentId)
+  })
 }
 
 /** Move nodes to the Trash; null, with nothing touched, where there is none to be had. */

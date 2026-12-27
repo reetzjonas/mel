@@ -7,6 +7,7 @@ import { t } from '../../lib/i18n'
 import { saveBlob } from '../../lib/saveBlob'
 import type { Selection } from '../../lib/selection'
 import {
+  copyNodes,
   createFolder,
   deleteNodes,
   emptyTrash,
@@ -103,6 +104,13 @@ export function useFileActions(
     emptyTrash: () => run(async () => (trash ? emptyTrash(accountId, trash.id) : null)),
     newFolder: (name: string) => run(() => createFolder(accountId, folderId, name)),
     rename: (id: string, name: string) => run(() => renameNode(accountId, id, name)),
+    copy: async (ids: string[], parentId: string | null) => {
+      await run(async () => {
+        const error = await copyNodes(accountId, ids, parentId)
+        if (!error) showSnackbar({ message: t('files.copied') })
+        return error
+      })
+    },
     move: async (ids: string[], parentId: string | null) => {
       if (parentId !== null && parentId === trash?.id) await moveToTrash(ids)
       else await run(() => moveNodes(accountId, ids, parentId))

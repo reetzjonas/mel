@@ -298,6 +298,13 @@ export interface FilesProvider {
   editNode(id: string, edit: NodeEdit): Promise<SetFailure | null>
   /** Several edits at once; a name already taken at the destination gets a number added. */
   editNodes(edits: Record<string, NodeEdit>): Promise<SetFailure | null>
+  /**
+   * Copy nodes, parents listed before their children, without sending any content.
+   *
+   * A node whose parent is not among them lands in `parentId`, numbered if the
+   * name is taken there.
+   */
+  copyNodes(nodes: FileNode[], parentId: string | null): Promise<SetFailure | null>
   /** Id of the Trash, created if need be; null where the server cannot keep one. */
   trash(): Promise<string | null>
   /** For good, and whatever is inside a folder goes with it. */
