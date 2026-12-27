@@ -381,6 +381,72 @@ describe('the Trash', () => {
   })
 })
 
+describe('copying nodes', () => {
+  const source = (id: string, parentId: string | null, over: Partial<FileNode> = {}): FileNode => ({
+    id,
+    parentId,
+    nodeType: 'directory',
+    name: id,
+    blobId: null,
+    type: null,
+    target: null,
+    size: null,
+    executable: false,
+    created: '2026-01-01T00:00:00Z',
+    modified: '2026-01-01T00:00:00Z',
+    ...over,
+  })
+  const file: Partial<FileNode> = { nodeType: 'file', blobId: 'b1', type: 'text/plain' }
+
+  it('rebuilds the tree on the stored content, across the limit of one call', async () => {
+    const { provider, sent, fetchRaw } = serverAnswering({
+      'FileNode/set': [
+        { created: { top: { id: 'new-top' }, sub: { id: 'new-sub' } } },
+        { created: { doc: { id: 'new-doc' } } },
+      ],
+    })
+
+    const failure = await provider.copyNodes(
+      [source('top', 'home'), source('sub', 'top'), source('doc', 'sub', file)],
+      'dest',
+    )
+
+    expect(failure).toBeNull()
+    expect(fetchRaw).not.toHaveBeenCalled()
+    expect(sent.map((r) => r.methodCalls[0]![1])).toMatchObject([
+      {
+        onExists: 'rename',
+        create: {
+          top: { name: 'top', parentId: 'dest' },
+          sub: { name: 'sub', parentId: '#top' },
+        },
+      },
+      {
+        create: {
+          doc: { parentId: 'new-sub', blobId: 'b1', modified: '2026-01-01T00:00:00Z' },
+        },
+      },
+    ])
+  })
+
+  it('leaves out what was in a refused folder instead of dropping it at the destination', async () => {
+    const { provider, sent } = serverAnswering({
+      'FileNode/set': [
+        { created: { ok: { id: 'new-ok' } }, notCreated: { top: { type: 'overQuota' } } },
+        { created: {} },
+      ],
+    })
+
+    const failure = await provider.copyNodes(
+      [source('ok', null), source('top', null), source('doc', 'top', file)],
+      'dest',
+    )
+
+    expect(failure?.type).toBe('overQuota')
+    expect(sent[1]?.methodCalls[0]![1]['create'] ?? {}).toEqual({})
+  })
+})
+
 describe('editing several nodes', () => {
   it('lets the server rename on a clash, and splits what is too much for one call', async () => {
     const { provider, sent } = serverAnswering({ 'FileNode/set': { updated: {} } })

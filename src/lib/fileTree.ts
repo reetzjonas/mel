@@ -7,7 +7,7 @@ import type { FileNode } from '../domain/file'
  * destinations that sit inside what is being moved: the same descendant walk.
  */
 
-/** The given nodes plus everything beneath them. */
+/** The given nodes plus everything beneath them, each parent before its children. */
 export function withDescendants(all: FileNode[], roots: string[]): Set<string> {
   const childrenOf = new Map<string, FileNode[]>()
   for (const n of all) {
@@ -45,6 +45,11 @@ export function isInFolder(all: FileNode[], id: string | null, folderId: string)
   return false
 }
 
+/** Where the given nodes may be copied to; staying where they are makes a duplicate. */
+export function copyTargets(all: FileNode[], copying: string[]): FileNode[] {
+  return moveTargets(all, copying, null).filter((n) => n.role !== 'trash')
+}
+
 /**
  * Where the given nodes may be moved to.
  *
@@ -53,14 +58,17 @@ export function isInFolder(all: FileNode[], id: string | null, folderId: string)
  * nodes are already in is dropped too, since moving them there is a no-op the
  * server would answer with an error about a duplicate name. A hidden folder
  * is never offered either, regardless of the browser's own toggle — nobody
- * is meant to file something into `.mel/` by hand.
+ * is meant to file something into `.mel/` by hand. Nor is anything that lies in
+ * the Trash, though the Trash itself is.
  */
 export function moveTargets(
   all: FileNode[],
   moving: string[],
   currentParentId: string | null,
 ): FileNode[] {
-  const blocked = withDescendants(all, moving)
+  const bin = all.filter((n) => n.role === 'trash').map((n) => n.id)
+  const binned = [...withDescendants(all, bin)].filter((id) => !bin.includes(id))
+  const blocked = new Set([...withDescendants(all, moving), ...binned])
   return all.filter(
     (n) =>
       n.nodeType === 'directory' && !blocked.has(n.id) && n.id !== currentParentId && !isHidden(n),

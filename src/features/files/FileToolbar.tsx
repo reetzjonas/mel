@@ -14,7 +14,16 @@ export function FileToolbar({
   trail,
   listing,
   actions: { busy, upload, downloadChecked, atTrash },
-  dialogs: { movePicker, openMove, openNewFolder, removeChecked, confirmEmptyTrash },
+  dialogs: {
+    movePicker,
+    copyPicker,
+    openMove,
+    openCopy,
+    duplicateChecked,
+    openNewFolder,
+    removeChecked,
+    confirmEmptyTrash,
+  },
   drag: { draggingRef, onDropNodes },
   picker,
 }: {
@@ -35,6 +44,20 @@ export function FileToolbar({
         disabled={busy}
         onClick={() => void downloadChecked()}
       />
+      <SelectionActionButton
+        icon="filePlus"
+        label={t('files.duplicate')}
+        disabled={busy}
+        onClick={duplicateChecked}
+      />
+      <span ref={copyPicker}>
+        <SelectionActionButton
+          icon="copy"
+          label={t('files.copy')}
+          disabled={busy}
+          onClick={openCopy}
+        />
+      </span>
       <span ref={movePicker}>
         <SelectionActionButton
           icon="folder"

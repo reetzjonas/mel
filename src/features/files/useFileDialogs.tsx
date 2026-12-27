@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { FileNode } from '../../domain/file'
-import { moveTargets } from '../../lib/fileTree'
+import { copyTargets, moveTargets } from '../../lib/fileTree'
 import { t } from '../../lib/i18n'
 import type { Selection } from '../../lib/selection'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
@@ -11,7 +11,7 @@ import type { useFileActions } from './useFileActions'
 type Dialog =
   | { kind: 'newFolder' }
   | { kind: 'rename'; node: FileNode }
-  | { kind: 'move'; anchor: HTMLElement | null }
+  | { kind: 'move' | 'copy'; anchor: HTMLElement | null }
   | { kind: 'delete'; title: string; message: string; confirmLabel: string; onConfirm: () => void }
 
 export function useFileDialogs({
@@ -33,6 +33,7 @@ export function useFileDialogs({
 }) {
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const movePicker = useRef<HTMLSpanElement>(null)
+  const copyPicker = useRef<HTMLSpanElement>(null)
 
   const confirmDelete = (message: string, onConfirm: () => void, title = t('files.delete')) =>
     setDialog({ kind: 'delete', title, message, confirmLabel: title, onConfirm })
@@ -58,6 +59,11 @@ export function useFileDialogs({
       done()
       void actions.remove(movable)
     })
+  }
+
+  const copyChecked = (parentId: string | null) => {
+    clear()
+    void actions.copy([...checked], parentId)
   }
 
   const removeChecked = () => void removeNodes([...checked], t('files.delete.selection'))
@@ -98,6 +104,7 @@ export function useFileDialogs({
       )}
       {dialog?.kind === 'move' && (
         <MoveDialog
+          title={t('files.move')}
           targets={moveTargets(allNodes ?? [], [...checked], folderId)}
           atTopLevel={folderId === null}
           anchor={dialog.anchor}
@@ -105,6 +112,19 @@ export function useFileDialogs({
           onPick={(parentId) => {
             setDialog(null)
             move([...checked], parentId)
+          }}
+        />
+      )}
+      {dialog?.kind === 'copy' && (
+        <MoveDialog
+          title={t('files.copy')}
+          targets={copyTargets(allNodes ?? [], [...checked])}
+          atTopLevel={false}
+          anchor={dialog.anchor}
+          onClose={() => setDialog(null)}
+          onPick={(parentId) => {
+            setDialog(null)
+            copyChecked(parentId)
           }}
         />
       )}
@@ -130,6 +150,9 @@ export function useFileDialogs({
     isOpen: dialog !== null,
     movePicker,
     confirmEmptyTrash,
+    copyPicker,
+    duplicateChecked: () => copyChecked(folderId),
+    openCopy: () => setDialog({ kind: 'copy', anchor: copyPicker.current }),
     openMove: () => setDialog({ kind: 'move', anchor: movePicker.current }),
     openNewFolder: () => setDialog({ kind: 'newFolder' }),
     openRename: (node: FileNode) => setDialog({ kind: 'rename', node }),

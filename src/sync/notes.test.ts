@@ -110,6 +110,23 @@ describe('reading the notes folder', () => {
     expect(openEnvelope(row!.payload).body.trim()).toBe('- [x] Milch')
   })
 
+  it('shows a copied note beside its original, whichever the server lists first', async () => {
+    const copy = [
+      node({ id: 'c1', name: 'einkauf (2)', parentId: 'root', created: '2026-02-01T00:00:00Z' }),
+      node({ id: 'cf', name: NOTE_FILE, parentId: 'c1', nodeType: 'file', blobId: 'b2' }),
+    ]
+
+    await readNotes(ACC, [...copy, ...tree()], files)
+    await readNotes(ACC, [...copy, ...tree()], files)
+
+    const rows = (await db.notes.toArray()).map((r) => openEnvelope(r.payload))
+    expect(rows.map((n) => [n.id, n.folderId])).toEqual([
+      ['c1', 'c1'],
+      ['n1', 'd1'],
+    ])
+    expect(read).toHaveLength(2)
+  })
+
   it('ignores a folder that has no note in it', async () => {
     // The Notes folder is an ordinary folder any client can write to; whatever
     // else lands there is not a note with no text.

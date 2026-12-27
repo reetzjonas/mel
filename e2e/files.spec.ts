@@ -127,6 +127,52 @@ test('deleting moves to the Trash, undo brings it back, and only emptying is fin
   await expect(page.getByText('This folder is empty')).toBeVisible({ timeout: 15_000 })
 })
 
+test('duplicate a folder with its contents, and copy it into another one', async ({ page }) => {
+  const tag = Date.now() % 100000
+  const [source, target] = [`source-${tag}`, `target-${tag}`]
+  const newFolder = async (name: string) => {
+    await page.getByRole('button', { name: 'New folder' }).click()
+    await page.locator('form').getByRole('textbox').fill(name)
+    await page.getByRole('button', { name: 'New folder' }).last().click()
+    await expect(row(page, name)).toBeVisible({ timeout: 10_000 })
+  }
+  const files = page.getByRole('link', { name: 'Files' }).first()
+  const holdsTheFile = async () => {
+    await row(page, 'inside.txt').click()
+    await expect(page.getByText('the content')).toBeVisible({ timeout: 10_000 })
+  }
+
+  await login(page)
+  await files.click()
+  await newFolder(target)
+  await newFolder(source)
+  await row(page, source).click()
+  await expect(page.getByText('This folder is empty')).toBeVisible({ timeout: 15_000 })
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'inside.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('the content'),
+  })
+  await expect(row(page, 'inside.txt')).toBeVisible({ timeout: 15_000 })
+
+  await files.click()
+  await page.getByRole('checkbox', { name: `Select ${source}`, exact: true }).click()
+  await page.getByRole('button', { name: 'Duplicate', exact: true }).click()
+  await row(page, `${source} (2)`).click({ timeout: 15_000 })
+  await holdsTheFile()
+
+  await files.click()
+  await page.getByRole('checkbox', { name: `Select ${source}`, exact: true }).click()
+  await page.getByRole('button', { name: 'Copy to…' }).click()
+  await page.getByRole('dialog', { name: 'Copy to…' }).getByRole('button', { name: target }).click()
+  await expect(page.getByText('Copied', { exact: true })).toBeVisible({ timeout: 15_000 })
+  await expect(row(page, source)).toBeVisible()
+  await row(page, target).click()
+  await expect(row(page, target)).toHaveCount(0)
+  await row(page, source).click()
+  await holdsTheFile()
+})
+
 test('select several items, move them into a folder, then delete them together', async ({
   page,
 }) => {

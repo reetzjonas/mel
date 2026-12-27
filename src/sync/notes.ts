@@ -65,7 +65,9 @@ export function noteFolders(
     )
     if (file) out.push({ folder, file })
   }
-  return out
+  // Oldest first, so that of two notes carrying the same id the original is
+  // the one that keeps it, on every device.
+  return out.sort((a, b) => a.folder.created.localeCompare(b.folder.created))
 }
 
 /** Files sitting beside a note, which is where its images are. */
@@ -123,12 +125,15 @@ export async function readNotes(
       if (existing) seen.add(existing.id)
       continue
     }
-    const note = parseNote(await blob.text(), {
+    const parsed = parseNote(await blob.text(), {
       folderId: folder.id,
       fileId: file.id,
       folderName: folder.name,
       modified: file.modified,
     })
+    // A copied note folder carries the original's id. Shown under its own, it
+    // is written into the file with the copy's next save.
+    const note = seen.has(parsed.id) ? { ...parsed, id: folder.id } : parsed
     seen.add(note.id)
     await db.notes.put(noteRow(accountId, { ...note, fileBlobId: file.blobId }))
   }

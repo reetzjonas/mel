@@ -29,6 +29,21 @@ export function createJmapFiles(
     Array.isArray(capability.supportedNodeTypes)
   const mime = (type: string) => (modern ? { mediaType: type } : { type })
 
+  const contentOf = (node: FileNode) => {
+    const type = modern
+      ? { '@type': { file: 'File', directory: 'Directory', symlink: 'SymLink' }[node.nodeType] }
+      : { nodeType: node.nodeType }
+    if (node.nodeType === 'directory') return type
+    if (node.nodeType === 'symlink') return { ...type, target: node.target }
+    return {
+      ...type,
+      blobId: node.blobId,
+      ...mime(node.type ?? 'application/octet-stream'),
+      executable: node.executable,
+      modified: node.modified,
+    }
+  }
+
   async function upload(data: Blob | ArrayBuffer, type: string): Promise<string> {
     const url = uploadUrl.replace('{accountId}', encodeURIComponent(accountId))
     const res = await transport.fetchRaw(url, {
@@ -137,6 +152,44 @@ export function createJmapFiles(
         })
         await b.send()
         const [err] = Object.values(s.result.notUpdated ?? {})
+        if (err) failure ??= toSetFailure(err, PERMANENT)
+      }
+      return failure
+    },
+
+    /**
+     * Built from /set because Stalwart refuses `FileNode/copy` within one
+     * account. The new nodes point at the content already stored.
+     */
+    async copyNodes(nodes: FileNode[], parentId: string | null) {
+      let failure: SetFailure | null = null
+      const copied = new Set(nodes.map((n) => n.id))
+      const byId = new Map(nodes.map((n) => [n.id, n]))
+      const newIds = new Map<string, string>()
+      for (const ids of chunkIds([...copied], limits.maxObjectsInSet)) {
+        const create: Record<string, unknown> = {}
+        for (const id of ids) {
+          const node = byId.get(id)!
+          const inside = node.parentId !== null && copied.has(node.parentId)
+          const parent = inside ? newIds.get(node.parentId!) : parentId
+          // Its folder was refused, which is already the failure reported.
+          if (parent === undefined) continue
+          newIds.set(id, `#${id}`)
+          create[id] = { name: node.name, parentId: parent, ...contentOf(node) }
+        }
+        const b = batch()
+        const s = b.call<SetResponse<{ id: string }>>('FileNode/set', {
+          accountId,
+          onExists: 'rename',
+          create,
+        })
+        await b.send()
+        for (const id of Object.keys(create)) {
+          const made = s.result.created?.[id]
+          if (made) newIds.set(id, made.id)
+          else newIds.delete(id)
+        }
+        const [err] = Object.values(s.result.notCreated ?? {})
         if (err) failure ??= toSetFailure(err, PERMANENT)
       }
       return failure

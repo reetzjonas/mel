@@ -21,6 +21,7 @@ let edited: Array<{ id: string; edit: Record<string, unknown> }> = []
 let editFailure: SetFailure | null = null
 let batches: Array<Record<string, unknown>> = []
 let trashId: string | null = 'trash'
+let copied: Array<{ ids: string[]; parentId: string | null }> = []
 
 const files = {
   syncNodes: () =>
@@ -48,6 +49,10 @@ const files = {
     batches.push(edits)
     return Promise.resolve(editFailure)
   },
+  copyNodes: (nodes: FileNode[], parentId: string | null) => {
+    copied.push({ ids: nodes.map((n) => n.id), parentId })
+    return Promise.resolve(null)
+  },
   trash: () => Promise.resolve(trashId),
   listChildren: (parentId: string | null) =>
     Promise.resolve(tree.filter((n) => n.parentId === parentId)),
@@ -59,6 +64,7 @@ vi.mock('../sync/connections', () => ({
 }))
 
 const {
+  copyNodes,
   createFolder,
   deleteNodes,
   downloadNode,
@@ -97,6 +103,18 @@ beforeEach(() => {
   editFailure = null
   batches = []
   trashId = 'trash'
+  copied = []
+})
+
+describe('copying', () => {
+  it('takes the whole subtree from the server, parents first', async () => {
+    tree = [node('leaf', 'mid'), node('root', null), node('mid', 'root'), node('other', null)]
+
+    expect(await copyNodes('acc', ['root'], 'dest')).toBeNull()
+
+    expect(copied).toEqual([{ ids: ['root', 'mid', 'leaf'], parentId: 'dest' }])
+    expect(synced).toEqual(['acc'])
+  })
 })
 
 describe('moving to the Trash', () => {

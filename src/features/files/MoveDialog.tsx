@@ -8,12 +8,14 @@ import { useMobileLayout, usePopover, usePopoverPosition } from '../../ui/usePop
 import { nodeLabel } from './nodePresentation'
 
 export function MoveDialog({
+  title,
   targets,
   atTopLevel,
   anchor,
   onPick,
   onClose,
 }: {
+  title: string
   targets: FileNode[]
   atTopLevel: boolean
   anchor: HTMLElement | null
@@ -34,7 +36,7 @@ export function MoveDialog({
   const contents = (
     <>
       <header className="shrink-0 border-b border-line px-4 py-3 sm:px-5">
-        <h2 className="text-center text-sm font-semibold">{t('files.move')}</h2>
+        <h2 className="text-center text-sm font-semibold">{title}</h2>
       </header>
       <div className="min-h-0 flex-1 p-4">
         {options.length === 0 ? (
@@ -64,7 +66,7 @@ export function MoveDialog({
         ref={panel}
         tabIndex={-1}
         role="dialog"
-        aria-label={t('files.move')}
+        aria-label={title}
         className="animate-rise fixed z-50 flex max-h-[70vh] w-80 flex-col overflow-hidden rounded-control bg-raised shadow-overlay ring-1 ring-line"
         style={position ?? undefined}
       >
@@ -85,7 +87,7 @@ export function MoveDialog({
         tabIndex={-1}
         role="dialog"
         aria-modal
-        aria-label={t('files.move')}
+        aria-label={title}
         className={`${modalPanelClass} max-h-[70vh] max-w-md max-sm:max-h-[92dvh] max-sm:rounded-t-panel`}
         style={mobileViewport ? { maxHeight: `${mobileViewport.height - 32}px` } : undefined}
       >
