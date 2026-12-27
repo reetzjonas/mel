@@ -4,7 +4,13 @@ import { db } from '../storage/db'
 import { openEnvelope } from '../storage/envelope'
 
 const enqueued: Array<Record<string, unknown>> = []
+/** Changes handed to a create still in the queue: the local id and what became of it. */
+const amended: unknown[][] = []
 vi.mock('../sync/outbox', () => ({
+  amendCreate: (_accountId: string, ...change: unknown[]) => {
+    amended.push(change)
+    return Promise.resolve()
+  },
   enqueue: (_accountId: string, action: Record<string, unknown>) => {
     enqueued.push(action)
     return Promise.resolve(1)
@@ -64,6 +70,7 @@ const online = (value: boolean) =>
 
 beforeEach(async () => {
   enqueued.length = 0
+  amended.length = 0
   createOnServer = () => ({ id: 'server-id', failure: null })
   online(true)
   await db.events.where('accountId').equals(ACC).delete()
@@ -113,13 +120,16 @@ describe('creating an event', () => {
 })
 
 describe('editing and removing an event', () => {
-  it('does not queue a change to an event the server has never seen', async () => {
-    // Its creation is still queued and carries the whole event with it.
-    await updateEvent(ACC, event({ id: 'local-x' }))
-    expect(enqueued).toEqual([])
-
+  it('puts a change to an event the server has never seen into its queued creation', async () => {
+    const local = event({ id: 'local-x' })
+    await updateEvent(ACC, local)
     await deleteEvent(ACC, 'local-x')
+
     expect(enqueued).toEqual([])
+    expect(amended).toEqual([
+      ['local-x', { event: local }],
+      ['local-x', null],
+    ])
   })
 
   it('queues both for one the server knows', async () => {

@@ -4,7 +4,13 @@ import { db } from '../storage/db'
 import { openEnvelope } from '../storage/envelope'
 
 const enqueued: Array<Record<string, unknown>> = []
+/** Changes handed to a create still in the queue: the local id and what became of it. */
+const amended: unknown[][] = []
 vi.mock('../sync/outbox', () => ({
+  amendCreate: (_accountId: string, ...change: unknown[]) => {
+    amended.push(change)
+    return Promise.resolve()
+  },
   enqueue: (_accountId: string, action: Record<string, unknown>) => {
     enqueued.push(action)
     return Promise.resolve(enqueued.length)
@@ -62,6 +68,7 @@ const online = (value: boolean) =>
 
 beforeEach(async () => {
   enqueued.length = 0
+  amended.length = 0
   createdOnServer.length = 0
   createOnServer = () => ({ id: 'server-id', failure: null })
   online(true)
@@ -131,16 +138,14 @@ describe('editing and removing a contact', () => {
     expect((await db.contacts.get([ACC, 'server-id']))!.sortKey).toBe('zuse, konrad')
   })
 
-  it('does not queue an edit to a contact the server has never seen', async () => {
-    /*
-     * Its creation is still in the queue and carries the whole card, so an
-     * update alongside it would be an edit to an id that does not exist yet.
-     */
+  it('puts an edit to a contact the server has never seen into its queued creation', async () => {
+    // An update alongside it would be an edit to an id that does not exist yet.
     const local = { ...contact(), id: 'local-abc' } as Contact
 
     await updateContact(ACC, local)
 
     expect(enqueued).toEqual([])
+    expect(amended).toEqual([['local-abc', { contact: local }]])
     expect(await db.contacts.get([ACC, 'local-abc'])).toBeDefined()
   })
 
@@ -152,6 +157,7 @@ describe('editing and removing a contact', () => {
 
     expect(await db.contacts.get([ACC, 'local-abc'])).toBeUndefined()
     expect(enqueued).toEqual([])
+    expect(amended.at(-1)).toEqual(['local-abc', null])
   })
 
   it('queues the destroy for one the server does know', async () => {
