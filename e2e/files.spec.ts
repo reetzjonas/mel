@@ -13,11 +13,17 @@ async function login(page: Page) {
   })
 }
 
-async function confirmDelete(page: Page) {
+const row = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
+async function emptyTrash(page: Page) {
+  await page.getByRole('link', { name: 'Files' }).first().click()
+  await row(page, 'Trash').click()
+  await page.getByRole('button', { name: 'Empty Trash' }).click()
   await page
-    .getByRole('dialog', { name: 'Delete' })
-    .getByRole('button', { name: 'Delete', exact: true })
+    .getByRole('dialog', { name: 'Empty Trash' })
+    .getByRole('button', { name: 'Empty Trash' })
     .click()
+  await expect(page.getByText('This folder is empty')).toBeVisible({ timeout: 15_000 })
 }
 
 /** Put a folder of `count` files on the server directly; uploading them one by one takes minutes. */
@@ -80,10 +86,45 @@ test('a folder larger than the server lists at once is shown whole and can be de
 
   await page.getByRole('link', { name: 'Files' }).first().click()
   await page.getByRole('button', { name: `Delete ${folder}`, exact: true }).click()
-  await confirmDelete(page)
   await expect(page.getByRole('button', { name: folder, exact: true })).toHaveCount(0, {
     timeout: 15_000,
   })
+  await emptyTrash(page)
+})
+
+test('deleting moves to the Trash, undo brings it back, and only emptying is final', async ({
+  page,
+}) => {
+  const name = `bin-${Date.now() % 100000}.txt`
+  const upload = async (text: string) => {
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) })
+    await expect(row(page, name)).toBeVisible({ timeout: 15_000 })
+  }
+  const remove = async () => {
+    await page.getByRole('button', { name: `Delete ${name}`, exact: true }).click()
+    await expect(row(page, name)).toHaveCount(0, { timeout: 15_000 })
+  }
+
+  await login(page)
+  await page.getByRole('link', { name: 'Files' }).first().click()
+  await upload('first')
+  await remove()
+  await upload('second')
+  // The Trash holds one of this name by now, so this one is numbered there.
+  await remove()
+
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(row(page, name)).toBeVisible({ timeout: 15_000 })
+  await remove()
+
+  await row(page, 'Trash').click()
+  await expect(row(page, name)).toBeVisible()
+  await expect(row(page, name.replace('.txt', ' (2).txt'))).toBeVisible()
+  await emptyTrash(page)
+  await page.reload()
+  await expect(page.getByText('This folder is empty')).toBeVisible({ timeout: 15_000 })
 })
 
 test('select several items, move them into a folder, then delete them together', async ({
@@ -138,7 +179,6 @@ test('select several items, move them into a folder, then delete them together',
   await page.getByRole('checkbox', { name: 'Select one.txt' }).click()
   await page.getByRole('checkbox', { name: 'Select two.txt' }).click()
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
-  await confirmDelete(page)
   await expect(page.getByText('This folder is empty')).toBeVisible({ timeout: 15_000 })
 
   // Clean up the folder itself.
@@ -148,7 +188,6 @@ test('select several items, move them into a folder, then delete them together',
     .filter({ hasText: box })
     .getByRole('button', { name: /^Delete / })
     .click()
-  await confirmDelete(page)
   await expect(page.getByRole('button', { name: box, exact: true })).toHaveCount(0, {
     timeout: 15_000,
   })
@@ -206,13 +245,11 @@ test('download a folder and a file beside it as one zip', async ({ page }) => {
     .filter({ hasText: 'beside.txt' })
     .getByRole('button', { name: /^Delete / })
     .click()
-  await confirmDelete(page)
   await page
     .getByRole('listitem')
     .filter({ hasText: box })
     .getByRole('button', { name: /^Delete / })
     .click()
-  await confirmDelete(page)
   await expect(page.getByRole('button', { name: box, exact: true })).toHaveCount(0, {
     timeout: 15_000,
   })
@@ -254,7 +291,6 @@ test('a narrow window shows icons, not checkboxes, until selecting is turned on'
     .filter({ hasText: 'narrow.txt' })
     .getByRole('button', { name: /^Delete / })
     .click()
-  await confirmDelete(page)
   await expect(page.getByRole('button', { name: 'narrow.txt', exact: true })).toHaveCount(0, {
     timeout: 15_000,
   })
@@ -287,7 +323,6 @@ test('the row stops being draggable while the pointer is on its checkbox', async
   await expect(row).toHaveAttribute('draggable', 'false')
 
   await row.getByRole('button', { name: /^Delete / }).click()
-  await confirmDelete(page)
   await expect(page.getByRole('button', { name: 'handle.txt', exact: true })).toHaveCount(0, {
     timeout: 15_000,
   })
@@ -312,7 +347,6 @@ test('shift-click takes the whole run between two rows', async ({ page }) => {
   await expect(page.getByText('3 selected')).toBeVisible()
 
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
-  await confirmDelete(page)
   await expect(page.getByRole('button', { name: 'b.txt', exact: true })).toHaveCount(0, {
     timeout: 15_000,
   })
@@ -375,13 +409,11 @@ test('drag a file onto a folder to move it, and onto the breadcrumb to bring it 
     .filter({ hasText: 'dragged.txt' })
     .getByRole('button', { name: /^Delete / })
     .click()
-  await confirmDelete(page)
   await page
     .getByRole('listitem')
     .filter({ hasText: box })
     .getByRole('button', { name: /^Delete / })
     .click()
-  await confirmDelete(page)
   await expect(page.getByRole('button', { name: box, exact: true })).toHaveCount(0, {
     timeout: 15_000,
   })
@@ -477,7 +509,6 @@ test('create a folder, upload into it, preview, rename and delete', async ({ pag
     .filter({ hasText: folder })
     .getByRole('button', { name: /^Delete / })
     .click()
-  await confirmDelete(page)
   await expect(page.getByRole('button', { name: folder, exact: true })).toHaveCount(0, {
     timeout: 15_000,
   })
@@ -513,7 +544,6 @@ test('the search box narrows the folder to matching names, and the clear button 
   await page.getByRole('checkbox', { name: `Select apple-${tag}.txt` }).click()
   await page.getByRole('checkbox', { name: `Select banana-${tag}.txt` }).click()
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
-  await confirmDelete(page)
   await expect(page.getByRole('button', { name: `apple-${tag}.txt`, exact: true })).toHaveCount(0, {
     timeout: 15_000,
   })
@@ -565,7 +595,6 @@ test('the preview panel can be resized, and the width survives a reload', async 
   // Cleanup.
   await page.getByRole('checkbox', { name: `Select ${name}` }).click()
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
-  await confirmDelete(page)
   await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0, {
     timeout: 15_000,
   })

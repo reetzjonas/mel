@@ -327,6 +327,74 @@ describe('changing a node', () => {
   })
 })
 
+describe('the Trash', () => {
+  const modern = { supportedNodeTypes: ['Directory', 'File'] }
+  const listing = (...list: unknown[]) => ({
+    query: { queryState: 'q', ids: list.map((_, i) => `${i}`), total: list.length },
+    get: { list, state: 's' },
+  })
+  const empty = listing()
+  const withTrash = listing({ id: 't1', name: 'Trash', role: 'trash', '@type': 'Directory' })
+  const calls = (sent: JmapRequest[]) =>
+    sent.flatMap((r) => r.methodCalls.filter(([name]) => name === 'FileNode/set').map((c) => c[1]))
+
+  it('is used where the account has one', async () => {
+    const { provider, sent } = serverAnswering(
+      { 'FileNode/query': withTrash.query, 'FileNode/get': withTrash.get },
+      undefined,
+      modern,
+    )
+
+    await expect(provider.trash()).resolves.toBe('t1')
+    expect(calls(sent)).toEqual([])
+  })
+
+  it('is created where the account has none yet', async () => {
+    const { provider, sent } = serverAnswering(
+      {
+        'FileNode/query': [empty.query, withTrash.query],
+        'FileNode/get': [empty.get, withTrash.get],
+        'FileNode/set': { created: { t0: { id: 't1' } } },
+      },
+      undefined,
+      modern,
+    )
+
+    await expect(provider.trash()).resolves.toBe('t1')
+    expect(calls(sent)).toMatchObject([{ create: { t0: { role: 'trash', parentId: null } } }])
+  })
+
+  it('takes the folder back out when the server dropped the role', async () => {
+    const plain = listing({ id: 't1', name: 'Trash', role: null, '@type': 'Directory' })
+    const { provider, sent } = serverAnswering(
+      {
+        'FileNode/query': [empty.query, plain.query],
+        'FileNode/get': [empty.get, plain.get],
+        'FileNode/set': [{ created: { t0: { id: 't1' } } }, { destroyed: ['t1'] }],
+      },
+      undefined,
+      modern,
+    )
+
+    await expect(provider.trash()).resolves.toBeNull()
+    expect(calls(sent)[1]).toMatchObject({ destroy: ['t1'] })
+  })
+})
+
+describe('editing several nodes', () => {
+  it('lets the server rename on a clash, and splits what is too much for one call', async () => {
+    const { provider, sent } = serverAnswering({ 'FileNode/set': { updated: {} } })
+
+    const edit = { parentId: 't1' }
+    await expect(provider.editNodes({ a: edit, b: edit, c: edit })).resolves.toBeNull()
+
+    expect(sent.map((r) => r.methodCalls[0]![1])).toMatchObject([
+      { onExists: 'rename', update: { a: edit, b: edit } },
+      { onExists: 'rename', update: { c: edit } },
+    ])
+  })
+})
+
 describe('destroying nodes', () => {
   it('reports a non-empty directory as a permanent failure', async () => {
     // The server refuses a parent whose children are still there, and refuses

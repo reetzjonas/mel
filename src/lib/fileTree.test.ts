@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FileNode } from '../domain/file'
-import { deepestFirst, isHidden, isInFolder, moveTargets, withDescendants } from './fileTree'
+import { isHidden, isInFolder, moveTargets, withDescendants } from './fileTree'
 
 const dir = (id: string, parentId: string | null = null): FileNode => ({
   id,
@@ -39,25 +39,6 @@ describe('withDescendants', () => {
     const all = [dir('loop', 'loop')]
 
     expect([...withDescendants(all, ['loop'])]).toEqual(['loop'])
-  })
-})
-
-describe('deepestFirst', () => {
-  it('groups by depth with the leaves first', () => {
-    // The server refuses a node and its parent in one call, so each level has
-    // to go on its own — deepest first.
-    const all = [dir('a'), dir('b', 'a'), file('c', 'b')]
-
-    expect(deepestFirst(all, new Set(['a', 'b', 'c']))).toEqual([['c'], ['b'], ['a']])
-  })
-
-  it('takes siblings at one depth together', () => {
-    const all = [dir('a'), file('x', 'a'), file('y', 'a')]
-
-    const levels = deepestFirst(all, new Set(['x', 'y']))
-
-    expect(levels).toHaveLength(1)
-    expect(levels[0]!.sort()).toEqual(['x', 'y'])
   })
 })
 
