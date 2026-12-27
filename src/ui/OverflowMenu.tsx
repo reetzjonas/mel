@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { IconName } from './Icon'
 import { Icon } from './Icon'
 import { secondaryIconButtonClass } from './styles'
-import { usePopover } from './usePopover'
+import { usePopover, usePopoverPosition } from './usePopover'
 
 export interface OverflowAction {
   label: string
@@ -12,6 +12,8 @@ export interface OverflowAction {
   pressed?: boolean
   danger?: boolean
 }
+
+const MENU_WIDTH = 224
 
 /**
  * Compact actions that do not deserve permanent toolbar space.
@@ -23,9 +25,10 @@ export interface OverflowAction {
 export function OverflowMenu({ label, actions }: { label: string; actions: OverflowAction[] }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLSpanElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null)
   const menu = useRef<HTMLSpanElement>(null)
 
+  const position = usePopoverPosition(open ? trigger : null, MENU_WIDTH)
   usePopover({ panel: root, onClose: () => setOpen(false), enabled: open })
 
   useEffect(() => {
@@ -35,7 +38,7 @@ export function OverflowMenu({ label, actions }: { label: string; actions: Overf
 
   const close = () => {
     setOpen(false)
-    requestAnimationFrame(() => trigger.current?.focus())
+    requestAnimationFrame(() => trigger?.focus())
   }
 
   const moveFocus = (direction: 1 | -1) => {
@@ -50,7 +53,7 @@ export function OverflowMenu({ label, actions }: { label: string; actions: Overf
   return (
     <span ref={root} className="relative inline-flex">
       <button
-        ref={trigger}
+        ref={setTrigger}
         type="button"
         aria-label={label}
         aria-haspopup="menu"
@@ -64,6 +67,7 @@ export function OverflowMenu({ label, actions }: { label: string; actions: Overf
         <span
           ref={menu}
           role="menu"
+          style={{ width: MENU_WIDTH, ...position }}
           aria-label={label}
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -75,7 +79,7 @@ export function OverflowMenu({ label, actions }: { label: string; actions: Overf
               close()
             }
           }}
-          className="animate-rise absolute top-full right-0 z-30 mt-1 w-56 overflow-hidden rounded-control bg-raised py-1 shadow-overlay ring-1 ring-line"
+          className="animate-rise fixed z-30 overflow-hidden rounded-control bg-raised py-1 shadow-overlay ring-1 ring-line"
         >
           {actions.map((action) => (
             <button
