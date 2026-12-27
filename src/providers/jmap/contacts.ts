@@ -19,6 +19,8 @@ export function createJmapContacts(
   transport: Transport,
   accountId: string,
   downloadUrl?: string,
+  /** The server's maxObjectsInGet, for paging a full fetch. */
+  pageSize?: number,
 ): ContactsProvider {
   const batch = () => new Batch(transport, USING)
 
@@ -64,7 +66,7 @@ export function createJmapContacts(
     async syncContacts(sinceState) {
       const page = await syncCollection<JmapContactCard, JmapContactCard>(
         batch,
-        { type: 'ContactCard', accountId, map: (card) => card },
+        { type: 'ContactCard', accountId, map: (card) => card, pageSize },
         sinceState,
       )
       return {
