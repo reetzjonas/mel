@@ -3,6 +3,7 @@ import type { CalendarEvent } from '../../domain/calendar'
 import {
   changeStartDate,
   changeStartTime,
+  eventTimes,
   eventToForm,
   formToEvent,
   toggleAllDay,
@@ -61,10 +62,10 @@ describe('event form', () => {
     })
   })
 
-  it('keeps the exclusive end of an all-day event and ignores hidden times', () => {
+  it('names the last day of an all-day event as its end and ignores hidden times', () => {
     const event = { ...plain, start: '2026-08-03T00:00:00', duration: 'P2D', showWithoutTime: true }
     const form = eventToForm(event)
-    expect(form).toMatchObject({ allDay: true, endDate: '2026-08-05' })
+    expect(form).toMatchObject({ allDay: true, endDate: '2026-08-04' })
     roundTrip(event)
     expect(formToEvent({ ...form, time: '10:00', endTime: '11:00' }, event)).toEqual(event)
   })
@@ -186,7 +187,40 @@ describe('event form', () => {
     })
   })
 
-  it('extends a same-day slot to midnight when switching to all-day', () => {
+  it('counts both the first and the last day of an all-day event', () => {
+    const form = { ...eventToForm(plain), allDay: true, date: '2026-08-10', endDate: '2026-08-12' }
+    expect(formToEvent(form, plain)).toMatchObject({
+      start: '2026-08-10T00:00:00',
+      duration: 'P3D',
+    })
+    expect(eventTimes({ ...form, endDate: '2026-08-10' }).duration).toBe('P1D')
+    expect(eventTimes({ ...form, endDate: '2026-08-09' }).duration).toBeNull()
+  })
+
+  it('does not count the day a slot only touches at midnight, and finds its way back', () => {
+    const form = { ...eventToForm(plain), time: '22:00', endDate: '2026-08-04', endTime: '00:00' }
+    const allDay = { ...form, ...toggleAllDay(form, true) }
+    expect(eventTimes(allDay).duration).toBe('P1D')
+    expect({ ...allDay, ...toggleAllDay(allDay, false) }).toEqual(form)
+  })
+
+  it('gives an all-day event an hour on its day when it gets a time', () => {
+    const event = { ...plain, start: '2026-08-03T00:00:00', duration: 'P1D', showWithoutTime: true }
+    const form = eventToForm(event)
+    expect(eventTimes({ ...form, ...toggleAllDay(form, false) })).toEqual({
+      start: '2026-08-03T10:00:00',
+      duration: 'PT1H',
+    })
+  })
+
+  it.each([{ endDate: '' }, { endTime: '' }, { endDate: '', allDay: true }])(
+    'has no duration while a field is empty (%o)',
+    (cleared) => {
+      expect(eventTimes({ ...eventToForm(plain), ...cleared }).duration).toBeNull()
+    },
+  )
+
+  it('makes a same-day slot one whole day when switching to all-day', () => {
     const form = eventToForm(plain)
     expect(formToEvent({ ...form, ...toggleAllDay(form, true) }, plain)).toMatchObject({
       showWithoutTime: true,

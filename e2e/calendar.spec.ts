@@ -1147,8 +1147,7 @@ test('an event over several days is shown on each of them, and moves as a whole'
   await page.getByPlaceholder('Title').fill(title)
   await page.getByLabel('All day').check()
   await page.getByLabel('Date', { exact: true }).fill(isoFor(0))
-  // The dialog's end of an all-day event is the day after its last.
-  await page.getByLabel('End date').fill(isoFor(3))
+  await page.getByLabel('End date').fill(isoFor(2))
   await page.getByRole('button', { name: 'Save', exact: true }).click()
 
   const bar = page.getByTestId('month-week').getByRole('button', { name: title })
@@ -1173,6 +1172,7 @@ test('an event over several days is shown on each of them, and moves as a whole'
   )
 
   await page.getByRole('button', { name: title }).first().click()
+  await expect(page.getByLabel('End date')).toHaveValue(isoFor(4))
   await page.getByRole('button', { name: 'Delete event' }).click()
   await expect.poll(() => serverEvent(title)).toBeUndefined()
 })
