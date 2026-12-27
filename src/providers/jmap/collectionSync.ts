@@ -1,5 +1,5 @@
 import { CannotCalculateChanges, type SyncPage } from '../types'
-import type { Batch } from './client/request'
+import { chunkIds, type Batch } from './client/request'
 import { JmapError } from './client/transport'
 import type { ChangesResponse, GetResponse, QueryResponse } from './client/types/core'
 
@@ -142,6 +142,22 @@ export async function fetchPaged<TJmap, TOut>(
     `${type}/query: the collection kept changing while it was fetched`,
     'protocol',
   )
+}
+
+/** The objects with these ids; one the server no longer has is left out. */
+export async function fetchByIds<TJmap, TOut>(
+  batch: () => Batch,
+  { type, accountId, properties, map, pageSize }: CollectionSpec<TJmap, TOut>,
+  ids: string[],
+): Promise<TOut[]> {
+  const out: TOut[] = []
+  for (const chunk of chunkIds(ids, pageSize ?? ids.length)) {
+    const b = batch()
+    const get = b.call<GetResponse<TJmap>>(`${type}/get`, { accountId, ids: chunk, properties })
+    await b.send()
+    out.push(...get.result.list.map(map))
+  }
+  return out
 }
 
 /**

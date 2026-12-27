@@ -4,6 +4,7 @@ import { db } from '../storage/db'
 import { sealPlain } from '../storage/envelope'
 import { noteRow } from './notes'
 import { cancel, discardAction, enqueue, flush, retryAction } from './outbox'
+import { idsToRefetch } from './pending'
 
 // jsdom has no Web Locks; the outbox takes one around every flush.
 Object.defineProperty(navigator, 'locks', {
@@ -194,6 +195,41 @@ describe('managing the queue by hand', () => {
     expect(await db.outbox.get(seq)).toBeUndefined()
   })
 
+  it('has the server asked for what a discarded action had changed', async () => {
+    await db.syncState.clear()
+
+    await discardAction(await failed())
+
+    expect(await idsToRefetch(ACC, 'Email')).toEqual(['mail-3'])
+  })
+
+  it('gives up the unsaved text of a note along with its save', async () => {
+    const note = {
+      id: 'n1',
+      folderId: 'd1',
+      fileId: 'f1',
+      fileBlobId: 'b1',
+      folderName: 'n',
+      title: 'Mine',
+      body: '',
+      pinned: false,
+      due: null,
+      linkedTo: null,
+      extra: {},
+      modified: '',
+    }
+    await db.outbox.clear()
+    await db.notes.bulkPut([
+      noteRow(ACC, note),
+      noteRow(ACC, { ...note, id: 'n2', folderId: null }),
+    ])
+    for (const noteId of ['n1', 'n2'])
+      await discardAction(await enqueue(ACC, { kind: 'note.save', noteId }))
+
+    const rows = await db.notes.where('accountId').equals(ACC).toArray()
+    expect(rows.map((r) => [r.id, r.payload.plain?.fileBlobId])).toEqual([['n1', undefined]])
+  })
+
   it('refuses to touch an action that is being sent right now', async () => {
     // The flush owns that row: retrying it would run it twice, and deleting it
     // would lose the outcome of a call already on its way.
@@ -227,7 +263,8 @@ describe('managing the queue by hand', () => {
  * the next sync quietly undoes.
  */
 describe('failing actions', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await db.syncState.clear()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     executed.length = 0
   })
@@ -298,6 +335,8 @@ describe('failing actions', () => {
     expect(warn.mock.calls.flat().join(' ')).toContain('email.update')
     // Only the hopeless one stops; the queue behind it is not held hostage.
     expect(executed).toEqual(['setEmails:mail-b'])
+    // What it changed here is not true, and the server will not say so unasked.
+    expect(await idsToRefetch(ACC, 'Email')).toEqual(['mail-a'])
   })
 })
 

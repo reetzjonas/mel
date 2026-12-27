@@ -65,6 +65,7 @@ const files = {
 beforeEach(async () => {
   await db.notes.clear()
   await db.files.clear()
+  await db.outbox.clear()
   read = []
   contents = '---\nid: n1\ntitle: Einkauf\n---\n\n- [ ] Milch'
 })
@@ -125,6 +126,48 @@ describe('reading the notes folder', () => {
       ['n1', 'd1'],
     ])
     expect(read).toHaveLength(2)
+  })
+
+  describe('while a change is still waiting to be sent', () => {
+    const queue = (action: { kind: string }, status: 'pending' | 'failed' = 'pending') =>
+      db.outbox.add({
+        accountId: ACC,
+        kind: action.kind,
+        status,
+        attempts: 0,
+        notBefore: 0,
+        payload: sealPlain(action),
+      })
+    const bodies = async () => (await db.notes.toArray()).map((r) => openEnvelope(r.payload).body)
+
+    it.each(['pending', 'failed'] as const)('keeps text whose save is %s', async (status) => {
+      await db.notes.put(noteRow(ACC, note({ body: 'just typed', fileBlobId: 'b0' })))
+      await queue({ kind: 'note.save', noteId: 'n1' } as never, status)
+
+      await readNotes(ACC, tree(), files)
+      expect(await bodies()).toEqual(['just typed'])
+
+      // Not even when the folder is gone: the text exists nowhere else.
+      await readNotes(ACC, [tree()[0]!], files)
+      expect(await bodies()).toEqual(['just typed'])
+    })
+
+    it('does not overwrite a new note between its first save and hearing of its folder', async () => {
+      await db.notes.put(noteRow(ACC, note({ folderId: null, fileId: null, body: 'more' })))
+      await queue({ kind: 'note.save', noteId: 'n1' } as never)
+
+      await readNotes(ACC, tree(), files)
+
+      expect(await bodies()).toEqual(['more'])
+    })
+
+    it('does not bring back a deleted note', async () => {
+      await queue({ kind: 'note.destroy', folderId: 'd1' } as never)
+
+      await readNotes(ACC, tree(), files)
+
+      expect(await bodies()).toEqual([])
+    })
   })
 
   it('ignores a folder that has no note in it', async () => {

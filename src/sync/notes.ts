@@ -15,6 +15,7 @@ import { parseNote } from '../lib/noteFile'
 import type { FilesProvider } from '../providers/types'
 import { db, type NoteRow } from '../storage/db'
 import { openEnvelope, sealPlain } from '../storage/envelope'
+import { pendingNotes } from './pending'
 
 /** The folder notes live in, at the top level of the account. */
 export const NOTES_FOLDER = 'Notes'
@@ -98,8 +99,15 @@ export async function readNotes(
   const root = notesRoot(nodes)
   const found = root ? noteFolders(nodes, root.id) : []
   const seen = new Set<string>()
+  const { saving, deleting } = await pendingNotes(accountId)
 
   for (const { folder, file } of found) {
+    if (deleting.has(folder.id)) continue
+    const unsaved = [...known.values()].find((n) => n.folderId === folder.id && saving.has(n.id))
+    if (unsaved) {
+      seen.add(unsaved.id)
+      continue
+    }
     // Stalwart can replace the blob without bumping `modified`. Older cached
     // notes have no blob marker and are read once to pick it up.
     const unchanged = [...known.values()].find(
@@ -135,6 +143,8 @@ export async function readNotes(
     // is written into the file with the copy's next save.
     const note = seen.has(parsed.id) ? { ...parsed, id: folder.id } : parsed
     seen.add(note.id)
+    // Its first save is under way and has not told the row about the folder yet.
+    if (saving.has(note.id)) continue
     await db.notes.put(noteRow(accountId, { ...note, fileBlobId: file.blobId }))
   }
 
@@ -146,7 +156,21 @@ export async function readNotes(
    */
   for (const row of rows) {
     const note = known.get(row.id)
-    if (seen.has(row.id) || !note?.folderId) continue
+    if (seen.has(row.id) || saving.has(row.id) || !note?.folderId) continue
     await db.notes.delete([accountId, row.id])
   }
+}
+
+/**
+ * Give up a note's unsaved text for what the server has.
+ *
+ * Without its blob id the next pass reads the file again. A note that never
+ * reached the server has nothing to go back to.
+ */
+export async function forgetUnsavedText(accountId: string, noteId: string): Promise<void> {
+  const row = await db.notes.get([accountId, noteId])
+  if (!row) return
+  const note: Note = openEnvelope(row.payload)
+  if (note.folderId) await db.notes.put(noteRow(accountId, { ...note, fileBlobId: undefined }))
+  else await db.notes.delete([accountId, noteId])
 }

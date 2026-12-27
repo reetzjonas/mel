@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Contact } from '../domain/contact'
 import type { EmailHeader } from '../domain/email'
 import type { Mailbox } from '../domain/mailbox'
 import type { Submission } from '../domain/submission'
@@ -535,6 +536,172 @@ describe('syncing contacts and calendars', () => {
 
     await expect(syncAccount(ACCOUNT)).resolves.toBeUndefined()
     expect(await db.syncState.where('accountId').equals(ACCOUNT).count()).toBe(0)
+  })
+})
+
+describe('a change that is still waiting to be sent', () => {
+  const MINE = contact('c1', 'Mine')
+  const THEIRS = contact('c1', 'Theirs')
+  let asked: string[][]
+  let onServer: Contact[]
+
+  const store = (c: Contact) =>
+    db.contacts.put({
+      accountId: ACCOUNT,
+      id: c.id,
+      addressBookIds: ['ab'],
+      sortKey: 'x',
+      payload: { plain: c },
+    })
+  const queue = (action: object, status: 'pending' | 'inflight' | 'failed' = 'pending') =>
+    db.outbox.add({
+      accountId: ACCOUNT,
+      kind: (action as { kind: string }).kind,
+      status,
+      attempts: 0,
+      notBefore: 0,
+      payload: { plain: action },
+    })
+  const names = async () =>
+    (await db.contacts.where('accountId').equals(ACCOUNT).toArray()).map(
+      (r) => openEnvelope(r.payload).fullName,
+    )
+  const delta = (over: Partial<SyncPage<Contact>>) => () => Promise.resolve(page<Contact>(over))
+  const sync = async (syncContacts: ContactsProvider['syncContacts']) => {
+    contacts = {
+      syncAddressBooks: () => Promise.resolve(page()),
+      syncContacts,
+      getContacts: (ids) => {
+        asked.push(ids)
+        return Promise.resolve(onServer.filter((c) => ids.includes(c.id)))
+      },
+    }
+    const { syncAccount } = await import('./engine')
+    await syncAccount(ACCOUNT)
+  }
+
+  beforeEach(async () => {
+    mail = null
+    calendars = null
+    asked = []
+    onServer = [THEIRS]
+    for (const table of [db.contacts, db.emails, db.syncState, db.outbox])
+      await table.where('accountId').equals(ACCOUNT).delete()
+    await db.syncState.put({
+      accountId: ACCOUNT,
+      collection: 'ContactCard',
+      state: 'old',
+      modelVersion: 2,
+      updatedAt: 0,
+    })
+  })
+
+  it.each(['pending', 'inflight'] as const)(
+    'is not overwritten while %s, and the skipped version is fetched afterwards',
+    async (status) => {
+      await store(MINE)
+      const seq = await queue({ kind: 'contact.update', contact: MINE }, status)
+
+      await sync(delta({ updated: [THEIRS], newState: 'new' }))
+      expect(await names()).toEqual(['Mine'])
+      expect(await storedState('ContactCard')).toBe('new')
+      expect(asked).toEqual([])
+
+      // The cursor is past the change by now, so the delta has nothing to say.
+      await db.outbox.delete(seq)
+      await sync(delta({ newState: 'new' }))
+      expect(asked).toEqual([['c1']])
+      expect(await names()).toEqual(['Theirs'])
+
+      await sync(delta({ newState: 'new' }))
+      expect(asked).toHaveLength(1)
+    },
+  )
+
+  it('does not bring back a deleted row', async () => {
+    const seq = await queue({ kind: 'contact.destroy', ids: ['c1'] })
+
+    await sync(delta({ updated: [THEIRS] }))
+    expect(await names()).toEqual([])
+
+    await db.outbox.delete(seq)
+    onServer = []
+    await sync(delta({ destroyedIds: ['c1'] }))
+    expect(await names()).toEqual([])
+  })
+
+  it('does not lose an edited row the server has deleted until the edit is through', async () => {
+    await store(MINE)
+    const seq = await queue({ kind: 'contact.update', contact: MINE })
+    onServer = []
+
+    await sync(delta({ destroyedIds: ['c1'] }))
+    expect(await names()).toEqual(['Mine'])
+
+    await db.outbox.delete(seq)
+    await sync(delta({}))
+    expect(await names()).toEqual([])
+  })
+
+  it('distrusts an answer that was on its way while the change went out', async () => {
+    await store(MINE)
+    const seq = await queue({ kind: 'contact.update', contact: MINE })
+    onServer = [MINE]
+
+    await sync(async () => {
+      await db.outbox.delete(seq)
+      return page({ updated: [THEIRS] })
+    })
+
+    expect(await names()).toEqual(['Mine'])
+    expect(asked).toEqual([['c1']])
+  })
+
+  it('no longer counts once it was given up on', async () => {
+    await store(MINE)
+    await queue({ kind: 'contact.update', contact: MINE }, 'failed')
+
+    await sync(delta({ updated: [THEIRS] }))
+
+    expect(await names()).toEqual(['Theirs'])
+  })
+
+  it('survives a full fetch, a card made offline included', async () => {
+    const offline = contact('local-1', 'Offline')
+    await store(MINE)
+    await store(offline)
+    await queue({ kind: 'contact.update', contact: MINE })
+    await queue({ kind: 'contact.create', contact: offline, tempId: 'local-1' })
+
+    await sync((since) =>
+      since
+        ? Promise.reject(new CannotCalculateChanges())
+        : Promise.resolve(page({ created: [THEIRS, contact('c2', 'Other')] })),
+    )
+
+    expect((await names()).sort()).toEqual(['Mine', 'Offline', 'Other'])
+  })
+
+  it('holds back a message the same way', async () => {
+    const { toEmailRow } = await import('../storage/emailRow')
+    await db.emails.put(toEmailRow(ACCOUNT, header('m1', { subject: 'mine' })))
+    const seq = await queue({ kind: 'email.update', updates: { m1: { 'keywords/$seen': true } } })
+    const subject = async () =>
+      openEnvelope((await db.emails.get([ACCOUNT, 'm1']))!.payload).subject
+    await db.syncState.put({ accountId: ACCOUNT, collection: 'Email', state: 'e', updatedAt: 0 })
+    mail = {
+      syncMailboxes: () => Promise.resolve(page<Mailbox>()),
+      syncEmailHeaders: () => Promise.resolve(page({ updated: [header('m1')] })),
+      getEmailHeaders: () => Promise.resolve([header('m1', { subject: 'fresh' })]),
+    }
+
+    await sync(delta({}))
+    expect(await subject()).toBe('mine')
+
+    await db.outbox.delete(seq)
+    mail.syncEmailHeaders = () => Promise.resolve(page())
+    await sync(delta({}))
+    expect(await subject()).toBe('fresh')
   })
 })
 

@@ -56,6 +56,19 @@ const card = (over: Partial<Contact> = {}): Contact =>
     ...over,
   }) as unknown as Contact
 
+describe('asking for single cards', () => {
+  it('names them, and leaves out what the server no longer has', async () => {
+    const { provider, sent } = serverAnswering({
+      'ContactCard/get': { state: 's', list: [{ id: 'c1' }], notFound: ['c2'] },
+    })
+
+    const found = await provider.getContacts(['c1', 'c2'])
+
+    expect(found.map((c) => c.id)).toEqual(['c1'])
+    expect(sent[0]!.methodCalls[0]![1]).toMatchObject({ ids: ['c1', 'c2'] })
+  })
+})
+
 describe('the first sync of contacts', () => {
   it('resolves a server-normalized photo blob using the account download URL', async () => {
     const { provider, fetchRaw } = serverAnswering(

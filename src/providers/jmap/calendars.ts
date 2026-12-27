@@ -12,7 +12,7 @@ import { Batch } from './client/request'
 import { toSetFailure } from './client/errors'
 import { JmapError, type Transport } from './client/transport'
 import { Cap, type SetResponse } from './client/types/core'
-import { syncCollection } from './collectionSync'
+import { fetchByIds, syncCollection } from './collectionSync'
 import { toAlerts } from '../../lib/alerts'
 import { toLinks } from '../../lib/attachments'
 
@@ -334,6 +334,7 @@ export function createJmapCalendars(
   pageSize?: number,
 ): CalendarProvider {
   const batch = () => new Batch(transport, USING)
+  const events = { type: 'CalendarEvent', accountId, map: toEvent, pageSize }
 
   return {
     syncCalendars(sinceState) {
@@ -344,11 +345,10 @@ export function createJmapCalendars(
       )
     },
     syncEvents(sinceState) {
-      return syncCollection<JmapCalendarEvent, CalendarEvent>(
-        batch,
-        { type: 'CalendarEvent', accountId, map: toEvent, pageSize },
-        sinceState,
-      )
+      return syncCollection<JmapCalendarEvent, CalendarEvent>(batch, events, sinceState)
+    },
+    getEvents(ids) {
+      return fetchByIds<JmapCalendarEvent, CalendarEvent>(batch, events, ids)
     },
 
     async createEvent(event) {

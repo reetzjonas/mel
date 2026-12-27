@@ -23,6 +23,7 @@ import { toEmailRow } from '../storage/emailRow'
 import { connectionFor } from './connections'
 import { announceDeliveryFailures } from './deliveryEvents'
 import { reconcileNotes } from './notes'
+import { idsToRefetch, pendingIds, refetched, refetchLater } from './pending'
 import { setFullSyncProgress } from './progress'
 import { reconcileSettings } from './settings'
 
@@ -99,22 +100,83 @@ export function putState(accountId: string, collection: string, state: string) {
   })
 }
 
+/** Made here and not sent yet, so nothing the server could be asked about. */
+const isLocalId = (id: string) => id.startsWith('local-')
+
 /**
- * Write one page of email headers and remember where it got to.
+ * Write one page and remember where it got to, leaving alone every row that
+ * has a change of its own still to send (sync/pending.ts).
  *
- * Only email: every other collection goes through syncCollection below. Email
- * is the exception because its first pass cannot be a single fetch — see
- * fullEmailSync — so the page comes from two different places.
+ * `held` is what was waiting before the page was asked for, and the queue is
+ * read again here. An action that went out in between is in the first only, and
+ * the page may still show the row from before it. What is skipped is noted to
+ * be asked for by id: the cursor stored here is past it.
  */
-async function applyEmailPage(accountId: string, page: SyncPage<EmailHeader>) {
-  await db.transaction('rw', [db.emails, db.syncState], async () => {
-    const rows = [...page.created, ...page.updated].map((h) => toEmailRow(accountId, h))
-    if (rows.length) await db.emails.bulkPut(rows)
-    if (page.destroyedIds.length)
-      await db.emails.bulkDelete(page.destroyedIds.map((id) => [accountId, id]))
-    await putState(accountId, 'Email', page.newState)
+async function applyPage<T extends { id: string }, R extends SyncRow>(
+  accountId: string,
+  collection: string,
+  table: Table<R, AccountScopedKey>,
+  page: Pick<SyncPage<T>, 'created' | 'updated' | 'destroyedIds'> & { newState?: string },
+  toRow: (v: T) => R,
+  held: Set<string>,
+) {
+  await db.transaction('rw', [table, db.syncState, db.outbox], async () => {
+    const pending = new Set([...held, ...(await pendingIds(accountId, collection))])
+    const changed = [...page.created, ...page.updated]
+    const rows = changed.filter((v) => !pending.has(v.id)).map(toRow)
+    if (rows.length) await table.bulkPut(rows)
+    const gone = page.destroyedIds.filter((id) => !pending.has(id))
+    if (gone.length) await table.bulkDelete(gone.map((id) => [accountId, id]))
+    const skipped = [...changed.map((v) => v.id), ...page.destroyedIds].filter(
+      (id) => pending.has(id) && !isLocalId(id),
+    )
+    if (skipped.length) await refetchLater(accountId, collection, skipped)
+    if (page.newState !== undefined) await putState(accountId, collection, page.newState)
   })
 }
+
+/** Ask for the rows noted by applyPage or by an action given up, once nothing holds them. */
+async function refetch<T extends { id: string }, R extends SyncRow>(
+  accountId: string,
+  collection: string,
+  table: Table<R, AccountScopedKey>,
+  get: (ids: string[]) => Promise<T[]>,
+  toRow: (v: T) => R,
+) {
+  const noted = await idsToRefetch(accountId, collection)
+  if (!noted.length) return
+  const held = await pendingIds(accountId, collection)
+  const ids = noted.filter((id) => !held.has(id))
+  if (!ids.length) return
+  const onServer = ids.filter((id) => !isLocalId(id))
+  const updated = onServer.length ? await get(onServer) : []
+  const found = new Set(updated.map((v) => v.id))
+  const destroyedIds = ids.filter((id) => !found.has(id))
+  await db.transaction('rw', [table, db.syncState, db.outbox], async () => {
+    await refetched(accountId, collection, ids)
+    await applyPage(
+      accountId,
+      collection,
+      table,
+      { created: [], updated, destroyedIds },
+      toRow,
+      held,
+    )
+  })
+}
+
+const emailRow = (accountId: string) => (h: EmailHeader) => toEmailRow(accountId, h)
+
+/**
+ * Only email comes here directly; every other collection goes through
+ * syncCollection below. Email is the exception because its first pass cannot be
+ * a single fetch (see fullEmailSync), so the page comes from two places.
+ */
+const applyEmailPage = (
+  accountId: string,
+  page: Omit<SyncPage<EmailHeader>, 'hasMore'>,
+  held: Set<string>,
+) => applyPage(accountId, 'Email', db.emails, page, emailRow(accountId), held)
 
 /**
  * Fetch every message header, page by page, newest first.
@@ -131,25 +193,27 @@ async function fullEmailSync(accountId: string, mail: MailProvider) {
   // of the lot on a large mailbox, and it is exactly the stretch where the
   // list would otherwise still be calling itself empty.
   setFullSyncProgress(accountId, { done: 0, total: null })
+  const held = await pendingIds(accountId, 'Email')
   try {
     const finalState = await mail.listAllEmailHeaders(async ({ headers, state, total }) => {
       for (const h of headers) seen.add(h.id)
-      await applyEmailPage(accountId, {
-        created: headers,
-        updated: [],
-        destroyedIds: [],
-        newState: state,
-        hasMore: false,
-      })
+      await applyEmailPage(
+        accountId,
+        { created: headers, updated: [], destroyedIds: [], newState: state },
+        held,
+      )
       // After the write, not before: what it reports is what is readable.
       done += headers.length
       setFullSyncProgress(accountId, { done, total })
     })
     // Remove local rows the server no longer has.
     const local = await db.emails.where('accountId').equals(accountId).primaryKeys()
-    const stale = local.filter((key) => !seen.has((key as [string, string])[1]))
-    if (stale.length) await db.emails.bulkDelete(stale as [string, string][])
-    await putState(accountId, 'Email', finalState)
+    const stale = local.map(([, id]) => id).filter((id) => !seen.has(id))
+    await applyEmailPage(
+      accountId,
+      { created: [], updated: [], destroyedIds: stale, newState: finalState },
+      held,
+    )
   } finally {
     // Including on the way out through an error: a progress line left standing
     // would claim a fetch is still running after it has given up.
@@ -158,10 +222,22 @@ async function fullEmailSync(accountId: string, mail: MailProvider) {
 }
 
 async function syncEmails(accountId: string, mail: MailProvider) {
+  await syncEmailPages(accountId, mail)
+  await refetch(
+    accountId,
+    'Email',
+    db.emails,
+    (ids) => mail.getEmailHeaders(ids),
+    emailRow(accountId),
+  )
+}
+
+async function syncEmailPages(accountId: string, mail: MailProvider) {
   const state = await getState(accountId, 'Email')
   if (!state) return fullEmailSync(accountId, mail)
   let since = state
   for (;;) {
+    const held = await pendingIds(accountId, 'Email')
     let page: SyncPage<EmailHeader>
     try {
       page = await mail.syncEmailHeaders(since)
@@ -169,7 +245,7 @@ async function syncEmails(accountId: string, mail: MailProvider) {
       if (e instanceof CannotCalculateChanges) return fullEmailSync(accountId, mail)
       throw e
     }
-    await applyEmailPage(accountId, page)
+    await applyEmailPage(accountId, page, held)
     if (!page.hasMore) return
     since = page.newState
   }
@@ -238,11 +314,9 @@ type SyncRow = { accountId: string; id: string; payload: unknown }
  * Delta sync for one id-keyed collection: mailboxes, address books, contact
  * cards, calendars, events.
  *
- * Mailboxes used to have their own copy of this, which differed in one place:
- * after wiping the table on a forgotten state it left `state` pointing at the
- * dead cursor, so the prune below was skipped on the refetch. That was
- * harmless only because the wipe had just emptied the table — the two are one
- * function now rather than two that agree by luck.
+ * A forgotten state is a full fetch over the rows already here, which the prune
+ * below then clears of what the server no longer has. Emptying the table first
+ * would take along what was made offline and is still waiting to be sent.
  *
  * Generic over the row as well as the object, so each caller passes its own
  * table unchanged; typing the parameter as `Table<SyncRow, …>` is what forced
@@ -254,15 +328,16 @@ async function syncCollection<T extends { id: string }, R extends SyncRow>(
   table: Table<R, AccountScopedKey>,
   fetch: (sinceState?: string) => Promise<SyncPage<T>>,
   toRow: (v: T) => R,
+  get?: (ids: string[]) => Promise<T[]>,
 ) {
   let state = await getState(accountId, collection)
   for (;;) {
+    const held = await pendingIds(accountId, collection)
     let page: SyncPage<T>
     try {
       page = await fetch(state)
     } catch (e) {
       if (e instanceof CannotCalculateChanges) {
-        await table.where('accountId').equals(accountId).delete()
         state = undefined
         page = await fetch(undefined)
       } else throw e
@@ -273,16 +348,11 @@ async function syncCollection<T extends { id: string }, R extends SyncRow>(
       const local = await table.where('accountId').equals(accountId).toArray()
       page.destroyedIds = local.filter((r) => !serverIds.has(r.id)).map((r) => r.id)
     }
-    await db.transaction('rw', [table, db.syncState], async () => {
-      const rows = [...page.created, ...page.updated].map(toRow)
-      if (rows.length) await table.bulkPut(rows)
-      if (page.destroyedIds.length)
-        await table.bulkDelete(page.destroyedIds.map((id) => [accountId, id]))
-      await putState(accountId, collection, page.newState)
-    })
-    if (!page.hasMore) return
+    await applyPage(accountId, collection, table, page, toRow, held)
+    if (!page.hasMore) break
     state = page.newState
   }
+  if (get) await refetch(accountId, collection, table, get, toRow)
 }
 
 function addressBookRow(accountId: string, b: AddressBook): AddressBookRow {
@@ -323,6 +393,7 @@ async function syncContacts(accountId: string, contacts: ContactsProvider) {
     db.contacts,
     (s) => contacts.syncContacts(s),
     (c) => contactRow(accountId, c),
+    (ids) => contacts.getContacts(ids),
   )
 }
 
@@ -345,6 +416,7 @@ async function syncCalendarData(accountId: string, calendars: CalendarProvider) 
       calendarIds: Object.keys(e.calendarIds),
       payload: sealPlain(e),
     }),
+    (ids) => calendars.getEvents(ids),
   )
   await syncCollection(
     accountId,

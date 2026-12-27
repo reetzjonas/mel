@@ -14,8 +14,8 @@ async function login(page: Page) {
 const AUTH =
   'Basic ' + Buffer.from('alice@localhost:korrekt-pferd-batterie-alice').toString('base64')
 
-/** One ContactCard call against the server itself, bypassing mel. */
-async function contactsOnServer(filter: Record<string, string> = {}) {
+/** Method calls on the contacts against the server itself, bypassing mel. */
+async function onServer(calls: Array<[string, object]>) {
   const session = await (
     await fetch('http://localhost:8080/.well-known/jmap', { headers: { Authorization: AUTH } })
   ).json()
@@ -25,21 +25,23 @@ async function contactsOnServer(filter: Record<string, string> = {}) {
     headers: { Authorization: AUTH, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:contacts'],
-      methodCalls: [
-        ['ContactCard/query', { accountId, filter }, 'q'],
-        [
-          'ContactCard/get',
-          {
-            accountId,
-            '#ids': { resultOf: 'q', name: 'ContactCard/query', path: '/ids' },
-            properties: ['name'],
-          },
-          'g',
-        ],
-      ],
+      methodCalls: calls.map(([name, args], i) => [name, { accountId, ...args }, `c${i}`]),
     }),
   })
-  const [, [, got]] = (await response.json()).methodResponses
+  return ((await response.json()).methodResponses as Array<[string, any, string]>).map((r) => r[1])
+}
+
+async function contactsOnServer(filter: Record<string, string> = {}) {
+  const [, got] = await onServer([
+    ['ContactCard/query', { filter }],
+    [
+      'ContactCard/get',
+      {
+        '#ids': { resultOf: 'c0', name: 'ContactCard/query', path: '/ids' },
+        properties: ['name'],
+      },
+    ],
+  ])
   return (
     got.list as Array<{ name?: { full?: string; components?: Array<{ value: string }> } }>
   ).map((c) => c.name?.full || (c.name?.components ?? []).map((part) => part.value).join(' '))
@@ -732,4 +734,65 @@ test('duplicates are found, merged into one card, and the merge can be undone', 
     })
     .toBe(1)
   await deleteContactsNamed(page, [`Erika ${surname}`])
+})
+
+test('a deleted contact stays gone when a sync arrives before the delete does', async ({
+  page,
+}) => {
+  const tag = Date.now() % 100000
+  const [doomed, other, renamed] = [`Doomed ${tag}`, `Other ${tag}`, `Renamed ${tag}`]
+  const [books] = await onServer([['AddressBook/get', { ids: null }]])
+  const addressBookIds = { [books.list[0].id]: true }
+  const card = (full: string) => ({
+    '@type': 'Card',
+    version: '1.0',
+    kind: 'individual',
+    name: { full },
+    addressBookIds,
+  })
+  const [{ created }] = await onServer([
+    ['ContactCard/set', { create: { a: card(doomed), b: card(other) } }],
+  ])
+
+  await login(page)
+  await page.getByRole('link', { name: 'Contacts' }).first().click()
+  await page.getByPlaceholder('Search contacts').fill(String(tag))
+  await page.getByRole('link', { name: doomed }).click()
+
+  // The server is too busy for the delete, which then waits for its next try.
+  let busy = true
+  await page.route('http://localhost:8080/jmap/', (route) =>
+    busy && route.request().postData()?.includes('ContactCard/set')
+      ? route.fulfill({ status: 503, body: '{}' })
+      : route.continue(),
+  )
+  const refused = page.waitForResponse((r) => r.status() === 503)
+  await page.getByRole('button', { name: 'Delete contact' }).click()
+  await page
+    .getByRole('dialog', { name: 'Delete contact' })
+    .getByRole('button', { name: 'Delete contact' })
+    .click()
+  await refused
+
+  // Someone else changes both cards. The other one's new name on screen says
+  // that the sync bringing them has been written.
+  await onServer([
+    [
+      'ContactCard/set',
+      {
+        update: {
+          [created.a.id]: { name: { full: `${doomed} again` } },
+          [created.b.id]: { name: { full: renamed } },
+        },
+      },
+    ],
+  ])
+  await expect(page.getByRole('link', { name: renamed })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('link', { name: doomed })).toHaveCount(0)
+
+  busy = false
+  await expectGoneFromServer([doomed, `${doomed} again`])
+  await expect(page.getByRole('link', { name: doomed })).toHaveCount(0)
+
+  await onServer([['ContactCard/set', { destroy: [created.b.id] }]])
 })

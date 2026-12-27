@@ -43,6 +43,8 @@ export interface SyncStateRow {
    * delta sync would carry the gap forward for ever.
    */
   modelVersion?: number
+  /** On a collection's `/refetch` row: what to ask the server for by id (sync/pending.ts). */
+  ids?: string[]
   updatedAt: number
 }
 

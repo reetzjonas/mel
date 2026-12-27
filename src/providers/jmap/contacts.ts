@@ -4,7 +4,7 @@ import { Batch } from './client/request'
 import { toSetFailure } from './client/errors'
 import type { Transport } from './client/transport'
 import { Cap, type SetResponse } from './client/types/core'
-import { syncCollection } from './collectionSync'
+import { fetchByIds, syncCollection } from './collectionSync'
 import {
   fromContact,
   toAddressBook,
@@ -23,6 +23,12 @@ export function createJmapContacts(
   pageSize?: number,
 ): ContactsProvider {
   const batch = () => new Batch(transport, USING)
+  const cards = {
+    type: 'ContactCard',
+    accountId,
+    map: (card: JmapContactCard) => card,
+    pageSize,
+  }
 
   async function resolvePhotos(cards: JmapContactCard[]): Promise<Contact[]> {
     const result: Contact[] = []
@@ -64,16 +70,16 @@ export function createJmapContacts(
       )
     },
     async syncContacts(sinceState) {
-      const page = await syncCollection<JmapContactCard, JmapContactCard>(
-        batch,
-        { type: 'ContactCard', accountId, map: (card) => card, pageSize },
-        sinceState,
-      )
+      const page = await syncCollection(batch, cards, sinceState)
       return {
         ...page,
         created: await resolvePhotos(page.created),
         updated: await resolvePhotos(page.updated),
       }
+    },
+
+    async getContacts(ids) {
+      return resolvePhotos(await fetchByIds(batch, cards, ids))
     },
 
     async createContacts(
