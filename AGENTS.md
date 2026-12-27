@@ -83,7 +83,15 @@ mail, files, calendars, contacts and filter scripts — which is why it is not i
 any one app's sidebar. Stalwart only reports a quota once one is configured, so
 `seed.sh` sets one; see the quota entry in `docs/notes/gotchas-jmap-mail.md`.
 
-Tests: 1249 Vitest + 123 Playwright (desktop + mobile; state-mutating specs are
+Sharing, the owner's side (milestone 5, part A): calendars, address books,
+files and folders, and notes can be shared with people on the same server,
+picked by exact email address, at one of three levels (view / edit / full).
+It is gated on the principals capability and needs Stalwart's
+`allowDirectoryQueries`, which is off by default and which `seed.sh` turns on.
+Seeing what others share with you (part B) is still open. See
+`docs/notes/sharing.md`.
+
+Tests: 1903 Vitest + 186 Playwright (desktop + mobile; state-mutating specs are
 desktop-only, see `testIgnore` in playwright.config.ts). Fastmail mail interop
 confirmed by the user. Vitest runs in
 Node; a test file that needs a DOM (localStorage counts) starts with
@@ -191,6 +199,11 @@ working on that specific feature, not on every session:
   applying a remote value never re-triggers a push, and the dotfile-hidden
   `.mel/` convention this introduced in the Files browser:
   `docs/notes/settings-sync.md`
+- **Sharing** (milestone 5, part A): the share dialog behind calendars,
+  books, files and notes; three levels mapped onto each type's RFC 9670
+  rights; why a share is written whole and read rounding up; Stalwart's
+  directory queries being off by default; and what part B (shared-with-me)
+  needs: `docs/notes/sharing.md`
 
 ## Dev workflow
 

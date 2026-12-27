@@ -84,6 +84,7 @@ export const settings: Record<keyof typeof english, string> = {
   'caps.vacation': 'Abwesenheitsnotiz',
   'caps.sieve': 'Sieve-Filter',
   'caps.files': 'Dateispeicher',
+  'caps.sharing': 'Mit Personen teilen',
   'caps.quota': 'Speicherbelegung',
   'caps.serverEncryption': 'Eingehende Mails auf dem Server verschlüsseln',
   'caps.push': 'Live-Updates',
@@ -101,6 +102,7 @@ export const settings: Record<keyof typeof english, string> = {
   'caps.gate.vacation': 'Der Abschnitt Abwesenheitsnotiz oben ist ausgeblendet.',
   'caps.gate.sieve': 'Der Abschnitt Filterregeln in den Mail-Einstellungen ist ausgeblendet.',
   'caps.gate.files': 'Der Dateien-Tab ist ausgeblendet.',
+  'caps.gate.sharing': 'Kalender, Adressbücher, Dateien und Notizen lassen sich nicht teilen.',
   'caps.gate.quota': 'Es wird keine Speicheranzeige eingeblendet.',
   'caps.gate.serverEncryption':
     'Unter Einstellungen → Sicherheit fehlt der Abschnitt zur Verschlüsselung auf dem Server.',

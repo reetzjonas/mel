@@ -39,6 +39,8 @@ export interface AccountCapabilities {
   vacation: boolean
   /** Server-side file storage (JMAP FileNode). */
   files: boolean
+  /** Collections can be shared with other people on the server (JMAP principals). */
+  sharing: boolean
   /** Storage usage and limit (JMAP Quota, RFC 9425). */
   quota: boolean
   /** The server can encrypt incoming mail to the user's key before storing it. */

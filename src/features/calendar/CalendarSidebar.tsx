@@ -6,6 +6,10 @@ import { SearchInput } from '../../ui/SearchInput'
 import { BIRTHDAY_CALENDAR_ID, BIRTHDAY_COLOR } from './birthdays'
 import { FALLBACK_COLORS } from './calendarColors'
 
+// A fixed box that only fades in, so a hovered row is no taller than the rest.
+const rowActionClass =
+  'flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-ink-muted transition-opacity hover:text-ink lg:h-5 lg:w-5 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100'
+
 /** One row of the calendar list: a colour, a name, and whether it is showing. */
 function CalendarToggle({
   name,
@@ -13,6 +17,7 @@ function CalendarToggle({
   hidden,
   onToggle,
   onEdit,
+  onShare,
 }: {
   name: string
   color: string
@@ -20,6 +25,7 @@ function CalendarToggle({
   onToggle: () => void
   /** Absent for a calendar that cannot be edited (the derived birthdays one). */
   onEdit?: () => void
+  onShare?: () => void
 }) {
   return (
     <div className="group flex items-center rounded-control pr-1.5 transition-colors hover:bg-surface-2">
@@ -31,13 +37,22 @@ function CalendarToggle({
         />
         <span className={`truncate ${hidden ? 'text-ink-muted line-through' : ''}`}>{name}</span>
       </label>
+      {onShare && (
+        <button
+          type="button"
+          aria-label={`${t('sharing.action')}: ${name}`}
+          onClick={onShare}
+          className={rowActionClass}
+        >
+          <Icon name="users" size={12} />
+        </button>
+      )}
       {onEdit && (
-        // A fixed box that only fades in, so a hovered row is no taller than the rest.
         <button
           type="button"
           aria-label={`${t('cal.calendar.editLabel')}: ${name}`}
           onClick={onEdit}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-ink-muted transition-opacity hover:text-ink lg:h-5 lg:w-5 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
+          className={rowActionClass}
         >
           <Icon name="draft" size={12} />
         </button>
@@ -110,6 +125,7 @@ export function CalendarSidebar({
   showBirthdays,
   onToggle,
   onEditCalendar,
+  onShareCalendar,
   search,
   onSearch,
   upcoming,
@@ -124,6 +140,8 @@ export function CalendarSidebar({
   onToggle: (calendarId: string) => void
   /** A calendar to edit, or 'new' for a fresh one. */
   onEditCalendar: (calendar: Calendar | 'new') => void
+  /** Absent where the server cannot share. */
+  onShareCalendar?: (calendar: Calendar) => void
   search: string
   onSearch: (value: string) => void
   upcoming: UpcomingRow[]
@@ -156,6 +174,7 @@ export function CalendarSidebar({
           hidden={hidden.has(c.id)}
           onToggle={() => onToggle(c.id)}
           onEdit={c.mayWrite ? () => onEditCalendar(c) : undefined}
+          onShare={onShareCalendar && (() => onShareCalendar(c))}
         />
       ))}
       {showBirthdays && (

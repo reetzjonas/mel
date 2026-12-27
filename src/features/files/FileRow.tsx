@@ -18,6 +18,7 @@ export function FileRow({
   onToggle,
   onOpen,
   onRename,
+  onShare,
   onDelete,
   onDragStart,
   onDragEnd,
@@ -34,6 +35,8 @@ export function FileRow({
   onToggle: (extend: boolean) => void
   onOpen: () => void
   onRename: () => void
+  /** Absent where it cannot be shared (no server support, or in the Trash). */
+  onShare?: () => void
   onDelete: () => void
   onDragStart: (e: React.DragEvent) => void
   onDragEnd: () => void
@@ -141,6 +144,19 @@ export function FileRow({
         onMouseLeave={() => setDragOff(false)}
         className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 max-lg:opacity-100"
       >
+        {onShare && (
+          <Tooltip label={t('sharing.action')}>
+            <button
+              type="button"
+              aria-label={`${t('sharing.action')}: ${node.name}`}
+              disabled={busy}
+              onClick={onShare}
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-control p-1.5 text-ink-muted transition-colors hover:bg-surface hover:text-ink lg:min-h-0 lg:min-w-0"
+            >
+              <Icon name="users" size={14} />
+            </button>
+          </Tooltip>
+        )}
         <Tooltip label={t('files.rename')}>
           <button
             type="button"

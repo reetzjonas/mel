@@ -8,6 +8,7 @@ import { Icon } from '../../ui/Icon'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { OverflowMenu } from '../../ui/OverflowMenu'
 import { inputClass, secondaryButtonClass } from '../../ui/styles'
+import { ShareDialog } from '../sharing/ShareDialog'
 import { useNoteImages } from './hooks'
 
 /*
@@ -31,11 +32,13 @@ const AUTOSAVE_MS = 800
 export function NoteEditor({
   accountId,
   note,
+  canShare,
   onDeleted,
   onBack,
 }: {
   accountId: string
   note: Note
+  canShare: boolean
   onDeleted: () => void
   onBack: () => void
 }) {
@@ -48,6 +51,9 @@ export function NoteEditor({
   })
   const picker = useRef<HTMLInputElement>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  // A note is shared as its folder, which it has once it first reached the server.
+  const shareFolderId = canShare ? note.folderId : null
 
   /*
    * The note as the store has it, beside what is being typed. Switching notes
@@ -133,6 +139,16 @@ export function NoteEditor({
           >
             <Icon name="paperclip" size={15} />
           </button>
+          {shareFolderId && (
+            <button
+              type="button"
+              aria-label={t('sharing.action')}
+              onClick={() => setSharing(true)}
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-control p-1.5 text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink lg:min-h-0 lg:min-w-0"
+            >
+              <Icon name="users" size={15} />
+            </button>
+          )}
           <input
             ref={picker}
             type="file"
@@ -198,6 +214,14 @@ export function NoteEditor({
           </button>
         </div>
       </div>
+      {sharing && shareFolderId && (
+        <ShareDialog
+          accountId={accountId}
+          target={{ kind: 'fileNode', id: shareFolderId }}
+          name={title || t('notes.untitled')}
+          onClose={() => setSharing(false)}
+        />
+      )}
       {confirmingDelete && (
         <ConfirmDialog
           title={t('notes.delete')}

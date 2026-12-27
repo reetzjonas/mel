@@ -25,6 +25,7 @@ function NoteDetail() {
     <NoteEditor
       accountId={account.id}
       note={note}
+      canShare={account.capabilities.sharing}
       onDeleted={() => void navigate({ to: '/notes', replace: true })}
       onBack={() => void navigate({ to: '/notes', replace: true })}
     />

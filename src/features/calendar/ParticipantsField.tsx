@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { Participant, ParticipationStatus } from '../../domain/calendar'
 import { t, type MsgKey } from '../../lib/i18n'
-import { suggestRecipients, type Suggestion } from '../../services/contacts'
 import { Icon } from '../../ui/Icon'
-import { inputClass } from '../../ui/styles'
-import { usePopover } from '../../ui/usePopover'
+import { AddressInput } from '../contacts/AddressInput'
 
 const STATUS_LABEL: Record<ParticipationStatus, MsgKey> = {
   'needs-action': 'cal.rsvp.pending',
@@ -74,27 +72,6 @@ export function ParticipantsField({
   self: { name: string; email: string }
 }) {
   const [input, setInput] = useState('')
-  const [found, setFound] = useState<Suggestion[]>([])
-  const suggestionPanel = useRef<HTMLDivElement>(null)
-  // Too short to search on shows nothing, whatever a longer input turned up a
-  // keystroke ago — a condition, not state that has to be cleared.
-  const suggestions = input.trim().length < 2 ? [] : found
-  usePopover({
-    panel: suggestionPanel,
-    onClose: () => setFound([]),
-    enabled: suggestions.length > 0,
-  })
-
-  useEffect(() => {
-    if (input.trim().length < 2) return
-    let cancelled = false
-    void suggestRecipients(accountId, input).then((s) => {
-      if (!cancelled) setFound(s.filter((x) => !value.some((p) => p.email === x.email)))
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [input, accountId, value])
 
   function add(email: string, name: string) {
     const addr = email.trim()
@@ -130,7 +107,6 @@ export function ParticipantsField({
       },
     ])
     setInput('')
-    setFound([])
   }
 
   function remove(id: string) {
@@ -149,40 +125,14 @@ export function ParticipantsField({
           ))}
         </ul>
       )}
-      <div ref={suggestionPanel} className="relative">
-        <input
-          className={inputClass}
-          placeholder={t('cal.addAttendee')}
-          aria-label={t('cal.addAttendee')}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ',') {
-              e.preventDefault()
-              const top = suggestions[0]
-              if (top && !input.includes('@')) add(top.email, top.name)
-              else add(input, '')
-            } else if (e.key === 'Escape') {
-              setFound([])
-            }
-          }}
-        />
-        {suggestions.length > 0 && (
-          <ul className="animate-rise absolute top-full right-0 left-0 z-10 mt-1 overflow-hidden rounded-control bg-raised shadow-overlay ring-1 ring-line">
-            {suggestions.map((s) => (
-              <li key={`${s.email}-${s.name}`}>
-                <button
-                  type="button"
-                  className="flex min-h-11 w-full items-baseline gap-2 px-3 py-1.5 text-left text-sm hover:bg-surface-2 sm:min-h-0"
-                  onClick={() => add(s.email, s.name)}
-                >
-                  {s.name} <span className="text-ink-muted">{s.email}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <AddressInput
+        accountId={accountId}
+        value={input}
+        onChange={setInput}
+        onPick={add}
+        exclude={value.map((p) => p.email)}
+        label={t('cal.addAttendee')}
+      />
     </div>
   )
 }

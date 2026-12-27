@@ -24,6 +24,7 @@ const en = {
   ...english.security,
   ...english.pgp,
   ...english.notifications,
+  ...english.sharing,
 }
 
 export type MsgKey = keyof typeof en
@@ -47,6 +48,7 @@ const de: Record<MsgKey, string> = {
   ...german.security,
   ...german.pgp,
   ...german.notifications,
+  ...german.sharing,
 }
 
 const locales: Record<string, Record<MsgKey, string>> = { de }

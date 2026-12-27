@@ -90,6 +90,7 @@ export default defineConfig({
         '**/message-files.spec.ts',
         '**/file-import.spec.ts',
         '**/notes.spec.ts',
+        '**/sharing.spec.ts',
         '**/settings-sync.spec.ts',
         '**/theme-editor.spec.ts',
       ],

@@ -20,9 +20,11 @@ const PREVIEW_LIMITS: PanelLimits = { min: 280, max: 640, initial: 384 }
 export function FileBrowser({
   accountId,
   folderId,
+  canShare,
 }: {
   accountId: string
   folderId: string | null
+  canShare: boolean
 }) {
   const children = useFolderChildren(accountId, folderId)
   const trail = useFilePath(accountId, folderId)
@@ -35,6 +37,7 @@ export function FileBrowser({
   const drag = useFileDrag(selection, actions)
   const { preview, previewId, open, closePreview } = useFilePreview(children, folderId)
   const dialogs = useFileDialogs({
+    accountId,
     folderId,
     allNodes,
     selection,
@@ -92,6 +95,9 @@ export function FileBrowser({
                   onToggle={(extend) => toggle(node.id, extend)}
                   onOpen={() => open(node)}
                   onRename={() => dialogs.openRename(node)}
+                  {...(canShare && !actions.inTrash && node.id !== actions.trashId
+                    ? { onShare: () => dialogs.openShare(node) }
+                    : {})}
                   onDelete={() => dialogs.removeOne(node)}
                   {...drag.rowProps(node)}
                 />

@@ -94,6 +94,12 @@ export function capabilityRows(caps: AccountCapabilities): CapabilityRow[] {
       gate: caps.files ? undefined : 'caps.gate.files',
     },
     {
+      id: 'sharing',
+      label: 'caps.sharing',
+      state: caps.sharing ? 'yes' : 'no',
+      gate: caps.sharing ? undefined : 'caps.gate.sharing',
+    },
+    {
       id: 'quota',
       label: 'caps.quota',
       state: caps.quota ? 'yes' : 'no',

@@ -16,12 +16,19 @@ import {
 import { createJmapCalendars } from './calendars'
 import { createJmapContacts } from './contacts'
 import { createJmapFiles } from './files'
+import { createJmapSharing } from './sharing'
 import { createJmapSieve } from './sieve'
 import { createJmapMail } from './mail'
 import { createJmapQuota } from './quota'
 import { createJmapServerEncryption } from './serverEncryption'
 import { createJmapWebPush } from './webPush'
 import { Cap, type JmapSession } from './client/types/core'
+
+function currentPrincipalId(session: JmapSession, accountId: string): string | null {
+  const principals = session.accounts[accountId]?.accountCapabilities[Cap.principals] as
+    { currentUserPrincipalId?: string | null } | undefined
+  return principals?.currentUserPrincipalId ?? null
+}
 
 function vapidKey(session: JmapSession): string | null {
   const vapid = session.capabilities[Cap.webpushVapid] as
@@ -73,6 +80,13 @@ async function buildConnection(
       : null,
     sieve: capabilities.sieve
       ? createJmapSieve(transport, remoteAccountId, resolved.uploadUrl, resolved.downloadUrl)
+      : null,
+    sharing: capabilities.sharing
+      ? createJmapSharing(
+          transport,
+          remoteAccountId,
+          currentPrincipalId(resolved.session, remoteAccountId),
+        )
       : null,
     quota: capabilities.quota ? createJmapQuota(transport, remoteAccountId) : null,
     serverEncryption: capabilities.serverEncryption

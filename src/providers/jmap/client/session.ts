@@ -199,6 +199,7 @@ export function capabilitiesFor(
     sieve: has(Cap.sieve),
     vacation: has(Cap.vacation),
     files: has(Cap.filenode),
+    sharing: has(Cap.principals),
     quota: has(Cap.quota),
     serverEncryption: has(Cap.stalwart),
     push: session.eventSourceUrl ? 'sse' : 'poll',

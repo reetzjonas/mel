@@ -9,5 +9,7 @@ export const Route = createFileRoute('/files/')({
 function FilesRoot() {
   const account = useAccounts()?.[0]
   if (!account) return null
-  return <FileBrowser accountId={account.id} folderId={null} />
+  return (
+    <FileBrowser accountId={account.id} folderId={null} canShare={account.capabilities.sharing} />
+  )
 }

@@ -5,16 +5,18 @@ import { t } from '../../lib/i18n'
 import type { Selection } from '../../lib/selection'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { NameDialog } from '../../ui/NameDialog'
+import { ShareDialog } from '../sharing/ShareDialog'
 import { MoveDialog } from './MoveDialog'
 import type { useFileActions } from './useFileActions'
 
 type Dialog =
   | { kind: 'newFolder' }
-  | { kind: 'rename'; node: FileNode }
+  | { kind: 'rename' | 'share'; node: FileNode }
   | { kind: 'move' | 'copy'; anchor: HTMLElement | null }
   | { kind: 'delete'; title: string; message: string; confirmLabel: string; onConfirm: () => void }
 
 export function useFileDialogs({
+  accountId,
   folderId,
   allNodes,
   selection: { selected: checked, clear },
@@ -23,6 +25,7 @@ export function useFileDialogs({
   previewId,
   closePreview,
 }: {
+  accountId: string
   folderId: string | null
   allNodes: FileNode[] | undefined
   selection: Selection
@@ -102,6 +105,15 @@ export function useFileDialogs({
           }}
         />
       )}
+      {dialog?.kind === 'share' && (
+        <ShareDialog
+          accountId={accountId}
+          target={{ kind: 'fileNode', id: dialog.node.id }}
+          name={dialog.node.name}
+          {...(dialog.node.nodeType === 'directory' ? { hint: t('sharing.folderHint') } : {})}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'move' && (
         <MoveDialog
           title={t('files.move')}
@@ -158,6 +170,7 @@ export function useFileDialogs({
     openMove: () => setDialog({ kind: 'move', anchor: movePicker.current }),
     openNewFolder: () => setDialog({ kind: 'newFolder' }),
     openRename: (node: FileNode) => setDialog({ kind: 'rename', node }),
+    openShare: (node: FileNode) => setDialog({ kind: 'share', node }),
     removeChecked,
     removeOne,
   }

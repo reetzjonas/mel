@@ -12,5 +12,12 @@ function FilesFolder() {
   if (!account) return null
   // Keyed on the folder so opening a subfolder starts with a clean selection
   // and drop state instead of carrying the previous folder's over.
-  return <FileBrowser key={folderId} accountId={account.id} folderId={folderId} />
+  return (
+    <FileBrowser
+      key={folderId}
+      accountId={account.id}
+      folderId={folderId}
+      canShare={account.capabilities.sharing}
+    />
+  )
 }

@@ -15,6 +15,17 @@ async function login(page: Page) {
 
 const row = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
+/*
+ * Mail has a "New folder" button of its own, and it is still on screen for a
+ * moment after the Files link is clicked: a click on "New folder" right away
+ * could land on mail's and open its dialog, which the route change then tore
+ * down. Wait until the file listing's own toolbar is there.
+ */
+async function openFiles(page: Page) {
+  await page.getByRole('link', { name: 'Files' }).first().click()
+  await expect(page.getByRole('textbox', { name: 'Search this folder' })).toBeVisible()
+}
+
 async function emptyTrash(page: Page) {
   await page.getByRole('link', { name: 'Files' }).first().click()
   await row(page, 'Trash').click()
@@ -143,7 +154,7 @@ test('duplicate a folder with its contents, and copy it into another one', async
   }
 
   await login(page)
-  await files.click()
+  await openFiles(page)
   await newFolder(target)
   await newFolder(source)
   await row(page, source).click()
@@ -192,7 +203,7 @@ test('select several items, move them into a folder, then delete them together',
   page.on('dialog', (d) => void d.accept())
 
   await login(page)
-  await page.getByRole('link', { name: 'Files' }).first().click()
+  await openFiles(page)
 
   await page.getByRole('button', { name: 'New folder' }).click()
   await page.locator('form').getByRole('textbox').fill(box)
@@ -256,7 +267,7 @@ test('download a folder and a file beside it as one zip', async ({ page }) => {
   page.on('dialog', (d) => void d.accept())
 
   await login(page)
-  await page.getByRole('link', { name: 'Files' }).first().click()
+  await openFiles(page)
 
   await page.getByRole('button', { name: 'New folder' }).click()
   await page.locator('form').getByRole('textbox').fill(box)
@@ -418,7 +429,7 @@ test('drag a file onto a folder to move it, and onto the breadcrumb to bring it 
   page.on('dialog', (d) => void d.accept())
 
   await login(page)
-  await page.getByRole('link', { name: 'Files' }).first().click()
+  await openFiles(page)
 
   await page.getByRole('button', { name: 'New folder' }).click()
   await page.locator('form').getByRole('textbox').fill(box)
@@ -484,7 +495,7 @@ test('create a folder, upload into it, preview, rename and delete', async ({ pag
   page.on('dialog', (d) => void d.accept())
 
   await login(page)
-  await page.getByRole('link', { name: 'Files' }).first().click()
+  await openFiles(page)
 
   await page.getByRole('button', { name: 'New folder' }).click()
   await page.locator('form').getByRole('textbox').fill(folder)

@@ -38,6 +38,7 @@ import {
 } from './birthdays'
 import { CALENDAR_SWATCHES, colorFor } from './calendarColors'
 import { agendaFmt, timeFmt, VIEWER_ZONE } from './calendarFormat'
+import { ShareDialog } from '../sharing/ShareDialog'
 import { CalendarDialog } from './CalendarDialog'
 import { SidebarSheet } from '../../ui/SidebarSheet'
 import { CalendarSidebar } from './CalendarSidebar'
@@ -87,6 +88,7 @@ export function CalendarApp() {
   const [showSidebar, setShowSidebar] = useState(false)
   /** The calendar-list dialog: a calendar to edit, 'new' for a fresh one. */
   const [calendarDialog, setCalendarDialog] = useState<Calendar | 'new' | null>(null)
+  const [sharing, setSharing] = useState<Calendar | null>(null)
   /** The import dialog: with a dropped file, or 'choose' to ask for one. */
   const [importing, setImporting] = useState<File | 'choose' | null>(null)
   const canImport = account?.capabilities.eventImport ?? false
@@ -332,6 +334,7 @@ export function CalendarApp() {
       showBirthdays={birthdays.length > 0}
       onToggle={toggleCalendar}
       onEditCalendar={setCalendarDialog}
+      onShareCalendar={account.capabilities.sharing ? setSharing : undefined}
       search={calSearch}
       onSearch={setCalSearch}
       upcoming={shownUpcoming}
@@ -654,6 +657,15 @@ export function CalendarApp() {
           calendar={calendarDialog === 'new' ? null : calendarDialog}
           defaultColor={CALENDAR_SWATCHES[(calendars?.length ?? 0) % CALENDAR_SWATCHES.length]!}
           onClose={() => setCalendarDialog(null)}
+        />
+      )}
+
+      {sharing && (
+        <ShareDialog
+          accountId={account.id}
+          target={{ kind: 'calendar', id: sharing.id }}
+          name={sharing.name}
+          onClose={() => setSharing(null)}
         />
       )}
 
